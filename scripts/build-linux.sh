@@ -15,7 +15,26 @@ export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-8}"
 host=$(rustc -vV | sed -n 's/^host: //p')
 cargo fetch --locked --manifest-path src-tauri/Cargo.toml --target "$host"
 npm audit --audit-level=low
-cargo audit --file src-tauri/Cargo.lock --deny yanked
+audit_json=$(cargo audit --file src-tauri/Cargo.lock --deny yanked --json)
+node -e '
+  const fs = require("node:fs");
+  const audit = JSON.parse(fs.readFileSync(0, "utf8"));
+  const maintenance = JSON.parse(fs.readFileSync("scripts/audit-maintenance.json", "utf8"));
+  if (Date.now() > Date.parse(`${maintenance.reviewAgainBy}T23:59:59Z`)) {
+    throw new Error("Dependency maintenance review has expired");
+  }
+  let count = 0;
+  for (const [category, warnings] of Object.entries(audit.warnings ?? {})) {
+    for (const warning of warnings) {
+      const id = `${warning.advisory.id}:${warning.package.name}@${warning.package.version}`;
+      if (category !== "unmaintained" || !maintenance.accepted.includes(id)) {
+        throw new Error(`Unreviewed dependency warning (${category}): ${id}`);
+      }
+      count++;
+    }
+  }
+  console.log(`Cargo audit: no vulnerabilities/yanked crates; ${count} reviewed maintenance warnings.`);
+' <<< "$audit_json"
 npm ci --no-audit --no-fund
 npm run check
 node scripts/test-security.mjs

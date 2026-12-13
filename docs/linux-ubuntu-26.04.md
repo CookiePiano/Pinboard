@@ -41,7 +41,8 @@ Existing Windows data is never accessed automatically. To move notes, use the
 app's backup/restore or folder synchronization. Device-local window state and
 credentials are not portable authentication material.
 
-For a separate test instance, without changing real notes or auto-start:
+For a separate test instance, without changing real notes, logs, or auto-start
+(logs are written to `$PINBOARD_DATA_DIR/logs/Pinboard.log`):
 
 ```bash
 PINBOARD_DATA_DIR="$(mktemp -d)" pinboard --settings
@@ -52,17 +53,31 @@ PINBOARD_DATA_DIR="$(mktemp -d)" pinboard --settings
 - The Rust entry point selects X11/XWayland when `DISPLAY` is available and
   `GDK_BACKEND` has not been set. This also applies to login auto-start.
 - Set `GDK_BACKEND=wayland` to explicitly select native Wayland. Wayland
-  compositors may ignore window positioning, stacking and desktop pinning.
-  Global shortcuts need X11/XWayland; without `DISPLAY`, the app starts with
-  that feature unavailable and reports an error if it is enabled in settings.
+  compositors ignore client window positioning, stacking and desktop pinning;
+  Pinboard ignores Wayland `(0, 0)` move events so saved X11 coordinates are
+  preserved. Global shortcuts need X11/XWayland; without `DISPLAY` or under
+  `GDK_BACKEND=wayland`, the app starts with shortcuts unavailable and disables
+  them with a warning if restored from a backup.
+- Under GNOME Wayland with XWayland, X11 `XGrabKey` shortcuts only fire while
+  an XWayland window has focus (not from native Wayland applications). For a
+  shortcut that works from any GNOME Wayland window, bind a GNOME Custom
+  Shortcut (`Settings → Keyboard → View and Customize Shortcuts → Custom
+  Shortcuts`) to run `pinboard`, which signals the running instance to open a
+  new note.
 - Linux uses transparency without the Windows acrylic blur or Windows-specific
-  edge snapping. Window stacking ultimately depends on the desktop compositor.
+  edge snapping. Frameless note, settings, and calendar windows provide edge and
+  corner resize handles on Linux. Window stacking ultimately depends on the
+  desktop compositor; `SIGTERM` and `SIGINT` request a clean exit that flushes
+  local window state and stops synchronization.
 - GNOME needs AppIndicator support for the tray menu. The Debian package
-  recommends `gnome-shell-extension-appindicator` and `xwayland`; the extension
-  may need to be enabled in the user's GNOME session. WSLg itself does not
-  provide a full GNOME tray. Open settings from a note, or run
+  recommends `gnome-shell-ubuntu-extensions` (which provides
+  `ubuntu-appindicators@ubuntu.com` on Ubuntu 26.04, with
+  `gnome-shell-extension-appindicator` as fallback) and `xwayland`; the
+  extension may need to be enabled in the user's GNOME session. WSLg itself
+  does not provide a full GNOME tray. Open settings from a note, or run
   `pinboard --settings` again; it opens settings in the existing instance.
-- Font discovery uses `fc-list` from the packaged `fontconfig` dependency.
+- Font discovery uses `fc-list` from the packaged `fontconfig` dependency,
+  selecting localized family labels from `familylang` when available.
 - Auto-start is managed by the Tauri autostart plugin for the current Linux
   desktop user in `~/.config/autostart/Pinboard.desktop`. The locked auto-launch
   dependency uses that path even if `XDG_CONFIG_HOME` is customized. It is not
