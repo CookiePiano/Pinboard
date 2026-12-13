@@ -23,17 +23,13 @@ pour Windows 11 et Ubuntu Linux</p>
 
 </div>
 
-## Pourquoi Pinboard
-
-Une note rapide disparaît le temps d’ouvrir une application lourde ou de se connecter. **Pinboard reste posé sur le bureau en note translucide** : écrivez tout de suite, et activez le cloud ou l’IA seulement si vous en avez besoin.
-
 ## Aperçu
 
-**Note** — La première ligne s’affiche comme un titre et l’enregistrement est immédiat.
+**Note** : la première ligne s’affiche comme un titre et l’enregistrement est immédiat.
 
 ![Écran Note](docs/images/guide/fr/note.png)
 
-**Calendrier des notes** — Choisissez une date de création pour ouvrir les notes du jour ou en supprimer plusieurs ensemble.
+**Calendrier des notes** : choisissez une date de création pour ouvrir les notes du jour ou en supprimer plusieurs ensemble.
 
 ![Écran Calendrier des notes](docs/images/guide/fr/calendar.png)
 
@@ -60,7 +56,7 @@ Une note rapide disparaît le temps d’ouvrir une application lourde ou de se c
 
 ## Fonctions principales
 
-### 1. Notes translucides et épinglage
+### Notes translucides et épinglage
 
 Six teintes (**Givre**, **Sauge**, **Lilas**, **Ambre**, **Rose**, **Encre**) et une **Transparence** réglable par note. **＋** crée une nouvelle note en reprenant teinte, transparence, taille et image d’arrière-plan.
 
@@ -74,25 +70,25 @@ Six teintes (**Givre**, **Sauge**, **Lilas**, **Ambre**, **Rose**, **Encre**) et
 
 </div>
 
-### 2. Édition et apparence
+### Édition et apparence
 
 - **Enregistrement automatique** : sauvegarde continue. **×** (**Masquer**) se restaure via la zone de notification → **Afficher toutes les notes** ; **Supprimer la note** demande deux clics.
 - **Mise en forme et liens** : listes Markdown et liens `http://`, `https://`, `www.` cliquables. Sélectionner du texte affiche **Gras**, **Italique**, **Taille du texte** et **Surligneur**.
 - **Police et fond** : police par défaut (Pretendard) ou par note dans **Police**, photo JPG/PNG/WebP avec **Transparence de l’image** dans **Design → Image d’arrière-plan**.
 - **Langues et thèmes** : 6 langues dans **Général → Langue**, **Apparence** en **Système**, **Mode clair** ou **Mode sombre**.
 
-### 3. Calendrier des notes
+### Calendrier des notes
 
 Parcourez et ouvrez vos notes par date de création dans **Calendrier des notes**, ou cochez plusieurs cartes puis cliquez deux fois sur **Supprimer les notes sélectionnées**. La **Position du calendrier** est mémorisée par PC.
 
-### 4. Stockage local, synchronisation et sauvegarde ZIP
+### Stockage local, synchronisation et sauvegarde ZIP
 
-- **Local par défaut** : mode **Ce PC**, sans compte ni trafic réseau.
+- **Stockage local** : mode **Ce PC** par défaut, sans compte ni trafic réseau.
 - **Dossier cloud** : connectez un dossier **Cloud externe** (Google Drive for Desktop, rclone, Insync…) dans **Paramètres → Synchronisation** pour synchroniser via `Pinboard/notes` ([guide](docs/google-drive-setup.md)). Position et épinglage restent locaux ; une édition l’emporte sur une suppression et les conflits gardent une copie séparée.
 - **Sauvegarde ZIP** : **Exporter** dans **Exporter les paramètres et les notes** crée `Pinboard_YYYY-MM-DD_HH-mm-ss-SSS.zip`. **Importer** sauvegarde automatiquement l’état précédent.
-- **Sécurité d’enregistrement** : en cas d’échec disque, le texte reste visible pour réessayer. Les notes et ZIP ne sont pas chiffrés : n’y stockez pas de mots de passe.
+- **En cas d’échec d’écriture** : le texte reste visible pour réessayer. Les notes et ZIP ne sont pas chiffrés : n’y stockez pas de mots de passe.
 
-### 5. Collaboration IA facultative (MCP)
+### Collaboration IA (MCP)
 
 Désactivée par défaut, active uniquement après configuration manuelle dans **Paramètres → Travailler avec l’IA**. Propose **Connecter automatiquement** (sauvegarde `*.pinboard.bak`) ou **Configurer manuellement** pour **ChatGPT** (Codex), **Claude** et **Gemini** (Antigravity), via cinq outils MCP stdio locaux (`list_notes`, `read_note`, `create_note`, `update_note`, `delete_note`) ([documentation IA](docs/ai-collaboration.md)).
 
@@ -133,7 +129,7 @@ Premier lancement en coréen (**일반 → 언어 (Language Setting) → França
 
 </div>
 
-> Sous Wayland pur (`GDK_BACKEND=wayland`), le compositeur limite la restauration de position et l’épinglage sur le bureau.
+> Sous Wayland pur (`GDK_BACKEND=wayland`), la restauration de position et l’épinglage sur le bureau sont limités.
 
 ## Compiler depuis les sources
 
@@ -157,7 +153,7 @@ bash scripts/build-linux.sh
 
 <div align="center">
 
-| Couche | Technologies |
+| Composant | Technologies |
 | :---: | :---: |
 | Bureau et backend | Tauri 2 · Rust (Edition 2021) |
 | Frontend et éditeur | Svelte 5 · TypeScript · Vite 8 · CodeMirror 6 |

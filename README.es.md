@@ -23,17 +23,13 @@ para Windows 11 y Ubuntu Linux</p>
 
 </div>
 
-## Por qué Pinboard
-
-Una nota rápida se olvida mientras abres una aplicación pesada o inicias sesión. **Pinboard se queda en tu escritorio como una nota translúcida** para escribir al instante y conectar la nube o una IA solo cuando lo necesites.
-
 ## Pantallas
 
-**Nota** — La primera línea aparece como título y se guarda al escribir.
+**Nota**: la primera línea aparece como título y se guarda al escribir.
 
 ![Pantalla de nota](docs/images/guide/es/note.png)
 
-**Calendario de notas** — Elige una fecha de creación para abrir las notas de ese día o eliminar varias juntas.
+**Calendario de notas**: elige una fecha de creación para abrir las notas de ese día o eliminar varias juntas.
 
 ![Pantalla del calendario de notas](docs/images/guide/es/calendar.png)
 
@@ -60,7 +56,7 @@ Una nota rápida se olvida mientras abres una aplicación pesada o inicias sesi�
 
 ## Funciones principales
 
-### 1. Notas translúcidas y fijación
+### Notas translúcidas y fijación
 
 Seis tonos (**Escarcha**, **Salvia**, **Lila**, **Ámbar**, **Rosa**, **Tinta**) y **Transparencia** por nota. **＋** crea una nota heredando tono, transparencia, tamaño e imagen de fondo.
 
@@ -74,25 +70,25 @@ Seis tonos (**Escarcha**, **Salvia**, **Lila**, **Ámbar**, **Rosa**, **Tinta**)
 
 </div>
 
-### 2. Edición y apariencia
+### Edición y apariencia
 
 - **Guardado automático**: guarda al escribir. **×** (**Ocultar**) se recupera desde la bandeja → **Mostrar todas las notas**; **Eliminar nota** pide dos clics.
 - **Formato y enlaces**: listas Markdown y enlaces `http://`, `https://`, `www.` clicables. Seleccionar texto muestra **Negrita**, **Cursiva**, **Tamaño del texto** y **Resaltador**.
 - **Fuente y fondo**: fuente base (Pretendard) o por nota en **Fuente**, foto JPG/PNG/WebP con **Transparencia de la imagen** en **Diseño → Imagen de fondo**.
 - **Idiomas y temas**: 6 idiomas en **General → Idioma**, **Apariencia** en **Sistema**, **Modo claro** o **Modo oscuro**.
 
-### 3. Calendario de notas
+### Calendario de notas
 
 Consulta y abre notas por fecha de creación en **Calendario de notas**, o marca varias tarjetas y pulsa dos veces **Eliminar las notas seleccionadas**. La **Posición del calendario** se recuerda en cada PC.
 
-### 4. Almacenamiento local, sincronización y copia ZIP
+### Almacenamiento local, sincronización y copia ZIP
 
-- **Local por defecto**: modo **Este PC**, sin cuenta ni tráfico externo.
+- **Almacenamiento local**: modo **Este PC** por defecto, sin cuenta ni tráfico externo.
 - **Carpeta en la nube**: conecta una carpeta de **Nube externa** (Google Drive for Desktop, rclone, Insync…) en **Configuración → Sincronización** para sincronizar por `Pinboard/notes` ([guía](docs/google-drive-setup.md)). Posición y fijación quedan locales; editar prevalece sobre borrar y los conflictos guardan una copia aparte.
 - **Copia ZIP**: **Exportar** en **Exportar configuración y notas** crea `Pinboard_YYYY-MM-DD_HH-mm-ss-SSS.zip`. **Importar** respalda primero el estado actual.
-- **Protección de guardado**: si falla la escritura, el texto sigue visible para reintentar. Las notas y ZIP no están cifrados: no guardes contraseñas.
+- **Ante errores de guardado**: el texto sigue visible para reintentar. Las notas y ZIP no están cifrados: no guardes contraseñas.
 
-### 5. Colaboración con IA opcional (MCP)
+### Colaboración con IA (MCP)
 
 Desactivada por defecto y activa solo tras configurarla manualmente en **Configuración → Trabajar con IA**. Permite **Conectar automáticamente** (respaldo `*.pinboard.bak`) o **Configurar manualmente** para **ChatGPT** (Codex), **Claude** y **Gemini** (Antigravity), con cinco herramientas MCP stdio locales (`list_notes`, `read_note`, `create_note`, `update_note`, `delete_note`) ([documentación IA](docs/ai-collaboration.md)).
 
@@ -133,7 +129,7 @@ Inicia en coreano la primera vez (**일반 → 언어 (Language Setting) → Esp
 
 </div>
 
-> En Wayland puro (`GDK_BACKEND=wayland`), el compositor restringe restaurar la posición y fijar en el escritorio.
+> En Wayland puro (`GDK_BACKEND=wayland`), restaurar la posición y fijar en el escritorio está limitado.
 
 ## Compilar desde el código fuente
 
@@ -157,7 +153,7 @@ bash scripts/build-linux.sh
 
 <div align="center">
 
-| Capa | Tecnología |
+| Componente | Tecnología |
 | :---: | :---: |
 | Escritorio y backend | Tauri 2 · Rust (Edition 2021) |
 | Frontend y editor | Svelte 5 · TypeScript · Vite 8 · CodeMirror 6 |
