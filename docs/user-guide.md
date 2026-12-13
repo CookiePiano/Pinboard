@@ -5,7 +5,7 @@
 [처음으로](../README.md)
 
 처음에는 메모에 글을 적는 것만으로 충분합니다. 색상이나 설정은 필요할 때 바꿔 보세요.
-이 가이드는 Windows 11용 v0.1.0을 기준으로 합니다. 모든 화면에는 설명용 예시 메모만 사용했습니다.
+이 가이드는 **Windows 11 x64** 및 **Ubuntu 24.04 / 26.04 LTS x64**용 v0.1.0을 기준으로 합니다. 모든 화면에는 설명용 예시 메모만 사용했습니다.
 화면의 글자가 작게 보이면 이미지를 눌러 크게 확인하세요.
 
 [설치](#install) · [메모 쓰기](#notes) · [꾸미기](#appearance) · [고정](#pin) · [숨기기·삭제](#hide-delete) · [달력](#calendar) · [설정](#settings) · [백업](#backup)
@@ -14,21 +14,34 @@
 
 ## 1. 설치하고 실행하기
 
-1. [Windows용 설치 파일](https://github.com/CookiePiano/Pinboard/releases/download/v0.1.0-r2/Pinboard_0.1.0_x64-setup.exe)을 받습니다. 지원 환경은 **Windows 11 x64**입니다.
+**Windows 11 x64**
+
+1. [Windows용 설치 파일](https://github.com/CookiePiano/Pinboard/releases/download/v0.1.0-r3/Pinboard_0.1.0_x64-setup.exe)을 받습니다. 지원 환경은 **Windows 11 x64**입니다.
 2. 설치 파일을 실행하고 화면 안내에 따라 설치합니다.
 3. Windows 시작 메뉴에서 **Pinboard**를 실행합니다. 열린 메모에 바로 글을 적어 보세요.
 
-회원가입이나 AI 연결은 필요하지 않습니다. 기본 상태에서는 메모가 현재 PC에 저장됩니다.
-
-**설치 없이 사용하려면:** [포터블 ZIP](https://github.com/CookiePiano/Pinboard/releases/download/v0.1.0-r2/Pinboard_0.1.0_windows-x64-portable.zip)을 받은 뒤 압축을 풀고 `Pinboard.exe`를 실행하세요. 압축 파일 안에서 바로 실행하지 마세요.
+**설치 없이 사용하려면:** [포터블 ZIP](https://github.com/CookiePiano/Pinboard/releases/download/v0.1.0-r3/Pinboard_0.1.0_windows-x64-portable.zip)을 받은 뒤 압축을 풀고 `Pinboard.exe`를 실행하세요. 압축 파일 안에서 바로 실행하지 마세요.
 포터블 버전도 메모를 실행 파일 옆이 아닌 PC의 앱 데이터 폴더에 저장합니다. 다른 PC로 옮길 때는 [백업](#backup)을 이용하세요.
+
+**Linux (Ubuntu 24.04 / 26.04 LTS x64)**
+
+1. [Ubuntu용 `.deb` 패키지](https://github.com/CookiePiano/Pinboard/releases/download/v0.1.0-r3/Pinboard_0.1.0_amd64.deb)를 받습니다.
+2. 터미널에서 아래 명령으로 설치합니다.
+
+```bash
+sudo apt install ./Pinboard_0.1.0_amd64.deb
+```
+
+3. 앱 런처에서 **Pinboard**를 실행하거나 터미널에서 `pinboard`를 입력합니다(`pinboard --settings`로 설정 창을 바로 열 수 있습니다).
+
+회원가입이나 AI 연결은 필요하지 않습니다. 기본 상태에서는 메모가 현재 PC에 저장됩니다.
 
 <a id="download-safety"></a>
 
 ### Windows에 게시자 경고가 나오면
 
 첫 버전 0.1.0에는 코드 서명이 없어 게시자 확인 경고가 나올 수 있습니다.
-파일을 받은 곳이 [공식 릴리스 페이지](https://github.com/CookiePiano/Pinboard/releases/tag/v0.1.0-r2)인지, 파일명이 위 링크와 같은지 확인하세요.
+파일을 받은 곳이 [공식 릴리스 페이지](https://github.com/CookiePiano/Pinboard/releases/tag/v0.1.0-r3)인지, 파일명이 위 링크와 같은지 확인하세요.
 이 확인만으로 파일의 안전성이 보장되지는 않습니다. 출처가 불확실하면 실행하지 마세요.
 Windows 보안 기능을 끄지 말고, 필요한 경우 [파일 검증 안내 · English](download-verification.md)를 확인하세요.
 
@@ -112,7 +125,7 @@ Windows 보안 기능을 끄지 말고, 필요한 경우 [파일 검증 안내 �
 
 자동 실행과 전역 단축키는 처음에는 꺼져 있습니다. 다른 앱이 이미 사용하는 키 조합은 등록되지 않을 수 있습니다.
 
-> **설정 창이 닫히지 않는다면:** 수정 배포본 **v0.1.0-r2**의 설치 파일을 새로 받아 재설치하세요. 앱 버전은 0.1.0 그대로이며, 기존 v0.1.0 다운로드에는 수정이 포함되지 않습니다.
+> **설정 창이 닫히지 않는다면:** 최신 배포본 **v0.1.0-r3**의 설치 파일을 새로 받아 재설치하세요. 앱 버전은 0.1.0 그대로이며, 초기 v0.1.0 다운로드에는 해당 수정이 포함되지 않습니다.
 
 <a id="backup"></a>
 
