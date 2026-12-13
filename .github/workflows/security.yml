@@ -50,3 +50,33 @@ jobs:
       - name: Audit dependencies and verify security boundaries
         shell: pwsh
         run: ./scripts/security-check.ps1
+
+  linux:
+    name: security-linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.13.1'
+      - name: Install Linux GTK and WebKitGTK build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libssl-dev pkg-config patchelf fontconfig desktop-file-utils
+      - name: Install the pinned build and audit tools
+        run: |
+          echo "CARGO_TARGET_DIR=${RUNNER_TEMP}/pinboard-security-target" >> "$GITHUB_ENV"
+          rustup toolchain install 1.99.1 --profile minimal --component clippy
+          rustup default 1.99.1
+          cargo install cargo-audit --version 0.22.2 --locked
+          npm ci --ignore-scripts
+          cargo fetch --manifest-path src-tauri/Cargo.toml --locked
+          npm run build
+          git diff --exit-code -- THIRD-PARTY-NOTICES.txt
+      - name: Audit dependencies and verify Linux security boundaries
+        run: bash ./scripts/security-check-linux.sh

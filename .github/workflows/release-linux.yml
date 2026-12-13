@@ -1,0 +1,173 @@
+name: Release Linux
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag on main matching package version (for example v0.1.1)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pinboard-release-linux
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'CookiePiano/Pinboard' && github.actor == 'CookiePiano' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      version: ${{ steps.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify tag and required security checks
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-r[0-9]+)?$ ]]; then
+            echo "Unexpected release tag format: $RELEASE_TAG" >&2
+            exit 1
+          fi
+          version=$(node -p 'JSON.parse(require("fs").readFileSync("src-tauri/tauri.conf.json", "utf8")).version')
+          if [[ "$RELEASE_TAG" != "v${version}" ]] && ! [[ "$version" == "0.1.0" && "$RELEASE_TAG" == "v0.1.0-r2" ]]; then
+            echo "Release tag $RELEASE_TAG does not match package version $version" >&2
+            exit 1
+          fi
+          sha=$(git rev-parse HEAD)
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid commit: $sha" >&2
+            exit 1
+          fi
+          if [[ "$sha" != "$GITHUB_SHA" ]]; then
+            echo "Dispatch main must identify the exact tagged commit" >&2
+            exit 1
+          fi
+          git merge-base --is-ancestor "$sha" origin/main
+          gh api "repos/CookiePiano/Pinboard/commits/${sha}/check-runs" | node -e '
+            const fs = require("node:fs");
+            const data = JSON.parse(fs.readFileSync(0, "utf8"));
+            for (const required of ["security-windows", "security-linux"]) {
+              const ok = (data.check_runs || []).some(
+                (run) => run.name === required && run.conclusion === "success" && run.app?.slug === "github-actions"
+              );
+              if (!ok) {
+                console.error(`The release commit has not passed ${required}`);
+                process.exit(1);
+              }
+            }
+          '
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.13.1'
+      - name: Install Linux GTK and WebKitGTK build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libssl-dev pkg-config patchelf fontconfig desktop-file-utils
+      - name: Install locked build and audit dependencies
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --component clippy
+          rustup default 1.99.1
+          cargo install cargo-audit --version 0.22.2 --locked
+          npm ci --ignore-scripts
+          cargo fetch --manifest-path src-tauri/Cargo.toml --locked
+      - name: Build and validate Linux Debian package
+        env:
+          PINBOARD_RELEASE_TAG: ${{ inputs.tag }}
+          PINBOARD_SIGNING_POLICY: UnsignedLinuxDeb
+          VERSION: ${{ steps.verify.outputs.version }}
+        run: |
+          target="${RUNNER_TEMP}/pinboard-target"
+          out="${RUNNER_TEMP}/publish"
+          stage="${RUNNER_TEMP}/deb-inspect"
+          mkdir -p "$target" "$out" "$stage"
+          export CARGO_TARGET_DIR="$target"
+          export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${HOME}=~$(printf '\x1f')--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo$(printf '\x1f')--remap-path-prefix=${GITHUB_WORKSPACE}=/pinboard"
+          npm run build
+          git diff --exit-code -- THIRD-PARTY-NOTICES.txt
+          bash ./scripts/security-check-linux.sh
+          npm run tauri -- build --ci --bundles deb -- --locked
+          deb="${target}/release/bundle/deb/Pinboard_${VERSION}_amd64.deb"
+          dpkg-deb -I "$deb"
+          dpkg-deb -x "$deb" "$stage"
+          desktop-file-validate "${stage}/usr/share/applications/Pinboard.desktop"
+          cmp -s THIRD-PARTY-NOTICES.txt "${stage}/usr/lib/Pinboard/THIRD-PARTY-NOTICES.txt"
+          if ldd "${stage}/usr/bin/pinboard" | grep -q 'not found'; then
+            echo "Missing shared libraries in packaged pinboard binary" >&2
+            exit 1
+          fi
+          cp "$deb" "${out}/Pinboard_${VERSION}_amd64.deb"
+          node scripts/release-manifest.mjs write "$out" "Pinboard_${VERSION}_amd64.deb"
+          node scripts/release-manifest.mjs verify "$out" --source
+          mv "${out}/release-manifest.json" "${out}/release-manifest-linux.json"
+          (cd "$out" && sha256sum "Pinboard_${VERSION}_amd64.deb" release-manifest-linux.json > SHA256SUMS-linux.txt)
+      - name: Upload exact validated Linux artifacts
+        id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-artifacts-linux
+          path: ${{ runner.temp }}/publish/*
+          if-no-files-found: error
+          retention-days: 30
+
+  attest:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          merge-multiple: true
+          path: artifacts
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: artifacts/*
+
+  draft:
+    needs: [build, attest]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          merge-multiple: true
+          path: artifacts
+      - name: Attach Linux assets to draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          deb="artifacts/Pinboard_${VERSION}_amd64.deb"
+          if gh release view "$RELEASE_TAG" --repo CookiePiano/Pinboard >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" --repo CookiePiano/Pinboard --clobber=false \
+              "$deb" artifacts/release-manifest-linux.json artifacts/SHA256SUMS-linux.txt
+          else
+            gh release create "$RELEASE_TAG" --repo CookiePiano/Pinboard --verify-tag --draft \
+              --title "Pinboard ${VERSION}" \
+              "$deb" artifacts/release-manifest-linux.json artifacts/SHA256SUMS-linux.txt
+          fi

@@ -12,39 +12,12 @@ case "$(command -v npm)" in /mnt/*) echo 'Install Linux npm; Windows npm cannot 
 pkg-config --exists gtk+-3.0 webkit2gtk-4.1 ayatana-appindicator3-0.1 dbus-1 openssl
 
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-8}"
-host=$(rustc -vV | sed -n 's/^host: //p')
-cargo fetch --locked --manifest-path src-tauri/Cargo.toml --target "$host"
-npm audit --audit-level=low
-audit_json=$(cargo audit --file src-tauri/Cargo.lock --deny yanked --json)
-node -e '
-  const fs = require("node:fs");
-  const audit = JSON.parse(fs.readFileSync(0, "utf8"));
-  const maintenance = JSON.parse(fs.readFileSync("scripts/audit-maintenance.json", "utf8"));
-  if (Date.now() > Date.parse(`${maintenance.reviewAgainBy}T23:59:59Z`)) {
-    throw new Error("Dependency maintenance review has expired");
-  }
-  let count = 0;
-  for (const [category, warnings] of Object.entries(audit.warnings ?? {})) {
-    for (const warning of warnings) {
-      const id = `${warning.advisory.id}:${warning.package.name}@${warning.package.version}`;
-      if (category !== "unmaintained" || !maintenance.accepted.includes(id)) {
-        throw new Error(`Unreviewed dependency warning (${category}): ${id}`);
-      }
-      count++;
-    }
-  }
-  console.log(`Cargo audit: no vulnerabilities/yanked crates; ${count} reviewed maintenance warnings.`);
-' <<< "$audit_json"
-npm ci --no-audit --no-fund
-npm run check
-node scripts/test-security.mjs
-node scripts/test-linux-typescript.mjs
-node scripts/test-i18n.mjs
-node scripts/test-window-drag.mjs
-# Notices read Cargo metadata offline; fetch above must precede the frontend build.
+# Fetch all locked platform crates so offline cross-platform notice generation succeeds.
+cargo fetch --locked --manifest-path src-tauri/Cargo.toml
+npm ci --ignore-scripts --no-audit --no-fund
+# Build frontend and notices before Rust checks so dist/ and THIRD-PARTY-NOTICES.txt exist.
 npm run build
-cargo test --locked --manifest-path src-tauri/Cargo.toml
-cargo test --release --locked --manifest-path src-tauri/Cargo.toml --test glib_variant
+bash scripts/security-check-linux.sh
 npm run tauri -- build --bundles deb -- --locked
 release_dir="${CARGO_TARGET_DIR:-src-tauri/target}/release"
 version=$(node -p 'JSON.parse(require("fs").readFileSync("src-tauri/tauri.conf.json", "utf8")).version')
