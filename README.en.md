@@ -23,17 +23,13 @@ for Windows 11 and Ubuntu Linux</p>
 
 </div>
 
-## Why Pinboard
-
-Quick notes vanish while you wait for an app to open. Heavy note apps get in the way and ask for a sign-in first. **Pinboard stays right on your desktop as a translucent note** so you can type immediately and connect cloud sync or AI only if you want.
-
 ## Screens
 
-**Note** — The first line styles as a title and edits save automatically.
+**Note**: The first line styles as a title and edits save automatically.
 
 ![Note screen](docs/images/guide/en/note.png)
 
-**Note calendar** — Pick a creation date to open notes from that day or delete selected notes together.
+**Note calendar**: Pick a creation date to open notes from that day or delete selected notes together.
 
 ![Note calendar screen](docs/images/guide/en/calendar.png)
 
@@ -60,7 +56,7 @@ Quick notes vanish while you wait for an app to open. Heavy note apps get in the
 
 ## Features
 
-### 1. Translucent notes and pinning
+### Translucent notes and pinning
 
 Choose from six tints (**Frost**, **Sage**, **Lilac**, **Amber**, **Rose**, **Ink**) and adjust **Transparency** per note. Clicking **＋** creates a new note inheriting the current tint, transparency, size and background image.
 
@@ -74,25 +70,25 @@ Choose from six tints (**Frost**, **Sage**, **Lilac**, **Amber**, **Rose**, **In
 
 </div>
 
-### 2. Editing and styling
+### Editing and styling
 
 - **Auto-save**: Saves as you type. **×** (**Hide**) hides the note (restore via tray → **Show all notes**), while **Delete note** requires a second click.
 - **Formatting & links**: Supports Markdown lists and clickable `http://`, `https://` and `www.` links. Selecting text opens **Bold**, **Italic**, **Adjust font size** and **Highlighter**.
 - **Fonts & backgrounds**: Set the default font (Pretendard) or per-note fonts in **Font settings**, and add JPG/PNG/WebP photos with independent **Image transparency** under **Design → Background image**.
 - **Languages & themes**: Switch between six UI languages in **General → Language**, with **System**, **Light mode** and **Dark mode** under **Appearance**.
 
-### 3. Note calendar
+### Note calendar
 
 Browse and open notes by creation date in **Note calendar**, or check multiple cards and click **Delete selected notes** twice to remove them together. **Calendar position** is remembered per PC.
 
-### 4. Local storage, cloud sync and ZIP backup
+### Local storage, cloud sync and ZIP backup
 
-- **Local by default**: Stores everything on **This PC** with no account or remote traffic.
+- **Local storage**: Stores everything on **This PC** by default with no account or remote traffic.
 - **Cloud-folder sync**: Connect an **External cloud** folder (Google Drive for Desktop, rclone, Insync, etc.) under **Settings → Sync** to sync via `Pinboard/notes` ([setup guide](docs/google-drive-setup.md)). Window positions and pin modes stay PC-local; edits win over deletions and simultaneous edits preserve a conflict copy.
 - **ZIP backup**: **Export** under **Export settings and notes** bundles notes, images, formatting and settings into `Pinboard_YYYY-MM-DD_HH-mm-ss-SSS.zip`. **Import** automatically backs up the current state first.
-- **Save safety**: Unsaved edits stay visible for retry if a write fails. Notes and ZIP backups are unencrypted, so do not store passwords or secrets.
+- **Failed saves**: Unsaved edits stay visible for retry if a write fails. Notes and ZIP backups are unencrypted, so do not store passwords or secrets.
 
-### 5. Opt-in AI collaboration (MCP)
+### AI collaboration (MCP)
 
 Off by default and runs only after explicit setup under **Settings → Work with AI**. Supports **Connect automatically** (backing up existing configs to `*.pinboard.bak`) or **Set up manually** for **ChatGPT** (Codex), **Claude** and **Gemini** (Antigravity), exposing five local stdio MCP tools (`list_notes`, `read_note`, `create_note`, `update_note`, `delete_note`) ([AI collaboration](docs/ai-collaboration.md)).
 
@@ -133,7 +129,7 @@ First launch starts in Korean (**일반 → 언어 (Language Setting) → Englis
 
 </div>
 
-> Pure Wayland (`GDK_BACKEND=wayland`) restricts window position restore and desktop pinning by compositor policy.
+> Pure Wayland (`GDK_BACKEND=wayland`) restricts window position restore and desktop pinning.
 
 ## Build from source
 
@@ -157,7 +153,7 @@ bash scripts/build-linux.sh
 
 <div align="center">
 
-| Layer | Stack |
+| Component | Stack |
 | :---: | :---: |
 | Desktop & backend | Tauri 2 · Rust (Edition 2021) |
 | Frontend & editor | Svelte 5 · TypeScript · Vite 8 · CodeMirror 6 |
