@@ -7,6 +7,7 @@
   import Segmented from "./Segmented.svelte";
   import { Check } from "@lucide/svelte";
   import { captureShortcut } from "./shortcut-capture";
+  import { isLinux, superKeyLabel } from "../platform";
 
   const highlightPresets = [
     { color: "#ffe066", label: "highlightYellow" }, { color: "#a8e6cf", label: "highlightGreen" },
@@ -48,7 +49,7 @@
   }
 
   function displayShortcut(value: string) {
-    return value.split("+").map((key) => key.replace(/^Key|^Digit/, "").replace(/^Super$/, "Win")).join(" + ");
+    return value.split("+").map((key) => key.replace(/^Key|^Digit/, "").replace(/^Super$/, isLinux ? "Super" : "Win")).join(" + ");
   }
 
   async function capture(e: KeyboardEvent) {
@@ -110,7 +111,7 @@
   <div class="row">
     <div class="row-text">
       {$t.enableShortcuts}
-      <span class="hint">{$t.shortcutHint}</span>
+      <span class="hint">{isLinux ? $t.shortcutHintLinux : $t.shortcutHint}</span>
     </div>
     <Switch checked={settings.shortcutsEnabled} disabled={saving} label={$t.enableShortcuts} onChange={async (shortcutsEnabled) => { await setRecording(false); onSave({ ...settings, shortcutsEnabled }); }} />
   </div>
@@ -121,7 +122,7 @@
       </button>
     </div>
     {#if recording || shortcutError}
-      <p class="hint" class:error={shortcutError} role="status">{shortcutError ? $t.shortcutInvalid : $t.shortcutRecordHint}</p>
+      <p class="hint" class:error={shortcutError} role="status">{shortcutError ? $t.shortcutInvalid(superKeyLabel) : $t.shortcutRecordHint(superKeyLabel)}</p>
     {/if}
 </section>
 

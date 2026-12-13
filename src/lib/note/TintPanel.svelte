@@ -72,7 +72,7 @@
     <label for="note-font-size">{$fontText.size} (pt)</label>
     <div class="size-controls">
       <button disabled={saving || sizePt <= 6} aria-label={$t.smaller} title={`${$t.smaller} (${$selectionTools.sizeStep}pt)`} onclick={() => changeSize(sizePt - $selectionTools.sizeStep)}>−</button>
-      <input id="note-font-size" type="number" min="6" max="96" step="any" value={sizePt} disabled={saving} onchange={enterSize} onkeydown={(e) => { if (e.key === "Enter") { enterSize(e); e.currentTarget.blur(); } }} />
+      <input id="note-font-size" type="number" min="6" max="96" step="any" value={sizePt} disabled={saving} onchange={enterSize} onkeydown={(e) => { if (!e.isComposing && e.key === "Enter") { enterSize(e); e.currentTarget.blur(); } }} />
       <button disabled={saving || sizePt >= 96} aria-label={$t.larger} title={`${$t.larger} (${$selectionTools.sizeStep}pt)`} onclick={() => changeSize(sizePt + $selectionTools.sizeStep)}>+</button>
     </div>
     <span class="font-hint">{$fontText.noteScope}</span>
@@ -84,6 +84,7 @@
   .font-controls select, .font-controls input, .size-controls button { min-width: 0; width: 100%; height: 30px; border: 1px solid rgb(127 137 145 / 0.4); border-radius: var(--radius-control); color: inherit; background: transparent; font: inherit; }
   .font-controls select { padding: 0 6px; }
   .font-controls option { color: var(--ink); background: #f8fafb; }
+  :global(.dark) .font-controls option { color: var(--paper); background: #262b30; }
   .size-controls { display: grid; grid-template-columns: 30px minmax(0, 1fr) 30px; gap: 6px; }
   .size-controls input { text-align: center; padding: 0 4px; appearance: textfield; }
   .size-controls input::-webkit-inner-spin-button { appearance: none; }

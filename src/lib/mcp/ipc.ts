@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { isLinux } from "../platform";
 
 export interface McpSettings {
   provisioned: boolean;
@@ -47,7 +48,9 @@ export function configuration(settings: McpSettings, client: McpClient): string 
 
 export const configurationPaths: Record<McpClient, string> = {
   codex: "~/.codex/config.toml",
-  claude: "%APPDATA%\\Claude\\claude_desktop_config.json · ~/.claude.json",
+  claude: isLinux
+    ? "~/.config/Claude/claude_desktop_config.json · ~/.claude.json"
+    : "%APPDATA%\\Claude\\claude_desktop_config.json · ~/.claude.json",
   claude_cli: "~/.claude.json",
   antigravity: "~/.gemini/config/mcp_config.json",
   gemini: "~/.gemini/settings.json",

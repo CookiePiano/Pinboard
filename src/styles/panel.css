@@ -69,3 +69,13 @@
   font-size: 12px;
   opacity: 0.62;
 }
+
+.panel::-webkit-scrollbar {
+  width: 6px;
+}
+
+.panel::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  border: 1px solid transparent;
+  background: rgb(127 127 127 / 0.3) padding-box;
+}

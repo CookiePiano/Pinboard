@@ -3,7 +3,7 @@
    sits on top. Tints are rgb triples so their strength can vary per note. */
 
 :root {
-  --font: "Pretendard Variable", Pretendard, "Segoe UI Variable Text", "Segoe UI", "Noto Sans KR", system-ui, sans-serif;
+  --font: "Pretendard Variable", Pretendard, "Segoe UI Variable Text", "Segoe UI", "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif;
 
   --tint-frost: 233 238 243;
   --tint-sage: 207 226 214;

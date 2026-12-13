@@ -11,10 +11,12 @@
   import { noteFont } from "../fonts";
   import { darkMode, selectionTools } from "../appearance";
   import { isClear, isDark, tintAlpha } from "../tints";
+  import { isLinux } from "../platform";
   import { applyFormat, createEditor, replaceDoc, setEditorFont, setEditorLanguage, textFormats } from "./editor";
   import { fullyFormatted, type FormatAction } from "./formatting";
   import { createSaveQueue } from "./save-queue";
   import { dragWindow } from "../window-drag";
+  import ResizeHandles from "../ResizeHandles.svelte";
   import TintPanel from "./TintPanel.svelte";
   import PinPanel from "./PinPanel.svelte";
 
@@ -164,6 +166,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    if (e.isComposing) return;
     if (e.key === "Escape" && toolbar) { toolbar = null; view?.dispatch({ selection: { anchor: view.state.selection.main.head } }); }
     if (e.key === "Escape" && panel) {
       panel = null;
@@ -235,8 +238,11 @@
   class:fresh
   class:clear={note && isClear(note.opacity)}
   class:active={focused || panel}
+  class:linux={isLinux}
+  class:veil={isLinux && note && !isClear(note.opacity) && note.opacity < 0.7}
   style:--tint={`var(--tint-${$darkMode ? "dark-" : ""}${note?.tint ?? "frost"})`}
   style:--alpha={tintAlpha(note?.opacity ?? 0.55)}
+  onanimationend={() => { fresh = false; }}
 >
   {#if note?.background}
     <img class="note-background" src={note.background.image} alt="" style:opacity={note.background.opacity} draggable="false" />
@@ -327,8 +333,7 @@
     </div>
   {/if}
 
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="resize" onpointerdown={() => win.startResizeDragging("SouthEast")}></div>
+  <ResizeHandles cornerOnWindows />
 </div>
 
 <style>
@@ -352,7 +357,7 @@
 
   .note-background { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; pointer-events: none; z-index: -1; }
   .format-toolbar { position: fixed; z-index: 30; display: flex; align-items: center; gap: 2px; max-width: calc(100% - 16px); padding: 4px; border-radius: 8px; color: #1f252b; background: #f8fafb; box-shadow: 0 0 0 1px rgb(31 37 43 / 0.12), 0 5px 16px rgb(0 0 0 / 0.22); }
-  .dark .format-toolbar { background: #30373f; color: #eef1f4; }
+  .dark .format-toolbar { background: #30373f; color: #eef1f4; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 6px 18px rgb(0 0 0 / 0.45); }
   .format-toolbar button { width: 32px; height: 28px; flex-shrink: 1; padding: 0; border: 0; border-radius: 4px; background: transparent; font-size: 16px; }
   .format-toolbar button:hover, .format-toolbar button.pressed { background: var(--hover); }
   .format-toolbar .highlighter { font-weight: 650; text-decoration: underline; text-decoration-color: var(--highlight); text-decoration-thickness: 4px; text-underline-offset: 1px; }
@@ -361,7 +366,10 @@
   .note.dark {
     --faint: rgb(238 241 244 / 0.46);
     --link: #9cc3de;
+    --accent: #9cc3de;
+    --accent-soft: rgb(156 195 222 / 0.22);
     --hover: rgb(238 241 244 / 0.12);
+    color-scheme: dark;
     color: var(--paper);
     background:
       linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0) 34%),
@@ -386,9 +394,42 @@
       0 0 10px rgb(0 0 0 / 0.5);
   }
 
+  .note.linux {
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.16), inset 0 0 0 2px rgb(255 255 255 / 0.28);
+  }
+
+  .note.linux.dark {
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.4), inset 0 0 0 2px rgb(255 255 255 / 0.1);
+  }
+
+  .note.linux.clear {
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+  }
+
+  .note.linux.clear.dark {
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+  }
+
+  .note.linux.veil .body {
+    text-shadow:
+      0 0 1px rgb(255 255 255 / 0.55),
+      0 0 6px rgb(255 255 255 / 0.3);
+  }
+
+  .note.linux.veil.dark .body {
+    text-shadow:
+      0 0 1px rgb(0 0 0 / 0.55),
+      0 0 6px rgb(0 0 0 / 0.3);
+  }
+
   /* New notes come into focus the way fogged glass clears. */
   .note.fresh {
-    animation: clear-fog 260ms var(--ease-out) both;
+    animation: clear-fog 260ms var(--ease-out) backwards;
+  }
+
+  /* Avoid root filter: blur on transparent GTK windows where WebKitGTK clips corners. */
+  .note.linux.fresh {
+    animation: clear-fade 180ms var(--ease-out) backwards;
   }
 
   @keyframes clear-fog {
@@ -399,6 +440,15 @@
     to {
       opacity: 1;
       filter: blur(0);
+    }
+  }
+
+  @keyframes clear-fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
     }
   }
 
@@ -476,7 +526,9 @@
   }
 
   .dark .danger:hover,
-  .dark .panel .danger {
+  .dark .panel .danger,
+  .dark .save-error,
+  .dark .delete-error {
     color: #e59a94;
   }
 
@@ -530,12 +582,13 @@
     background: rgb(127 127 127 / 0.28) padding-box;
   }
 
-  .resize {
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    width: 14px;
-    height: 14px;
-    cursor: nwse-resize;
+  .note.linux .body :global(.cm-scroller::-webkit-scrollbar) {
+    width: 12px;
+  }
+
+  .note.linux .body :global(.cm-scroller::-webkit-scrollbar-thumb) {
+    border-radius: 6px;
+    border: 2px solid transparent;
+    border-right-width: 5px;
   }
 </style>
