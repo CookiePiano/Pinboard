@@ -12,8 +12,18 @@ const cargo = process.platform === "win32"
   ? path.join(process.env.USERPROFILE, ".cargo", "bin", "cargo.exe") : "cargo";
 const host = execFileSync(cargo, ["-vV"], { encoding: "utf8" }).match(/^host: (.+)$/m)?.[1]?.trim();
 if (!host) throw new Error("Could not determine the Cargo host platform.");
-const metadata = JSON.parse(execFileSync(cargo, ["metadata", "--manifest-path", "src-tauri/Cargo.toml", "--locked", "--offline", "--format-version", "1", "--filter-platform", host], { cwd: root, maxBuffer: 32 * 1024 * 1024, encoding: "utf8" }));
+const targets = [...new Set(["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", host])];
+const workspaceMembers = new Set();
+const packagesById = new Map();
+for (const target of targets) {
+  const metadata = JSON.parse(execFileSync(cargo, ["metadata", "--manifest-path", "src-tauri/Cargo.toml", "--locked", "--offline", "--format-version", "1", "--filter-platform", target], { cwd: root, maxBuffer: 32 * 1024 * 1024, encoding: "utf8" }));
+  for (const id of metadata.workspace_members) workspaceMembers.add(id);
+  for (const pkg of metadata.packages) packagesById.set(pkg.id, pkg);
+}
+const packages = [...packagesById.values()];
 const licensePattern = /^(licen[sc]e|copying|copyright|notice|ofl)([._-]|$)/i;
+
+const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 function licenseFiles(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -23,7 +33,7 @@ function licenseFiles(dir) {
     if (entry.isDirectory()) return fs.readdirSync(filename, { recursive: true, withFileTypes: true })
       .filter((child) => child.isFile()).map((child) => path.join(child.parentPath, child.name));
     return [];
-  }).sort();
+  }).sort((a, b) => cmp(path.relative(dir, a).replaceAll("\\", "/"), path.relative(dir, b).replaceAll("\\", "/")));
 }
 
 const entries = [];
@@ -47,10 +57,11 @@ for (const [directory, entry] of Object.entries(lock.packages)) {
   add(pkg.name, pkg.version, pkg.license, `https://www.npmjs.com/package/${pkg.name}/v/${pkg.version}`, files, files[0]?.startsWith(path.join(root, "licenses")) ? root : dir);
 }
 
-for (const pkg of [...metadata.packages].sort((a, b) => `${a.name}@${a.version}`.localeCompare(`${b.name}@${b.version}`))) {
-  if (metadata.workspace_members.includes(pkg.id)) continue;
+const vendoredGlibManifest = path.resolve(root, "src-tauri", "vendor", "glib", "Cargo.toml");
+for (const pkg of [...packages].sort((a, b) => cmp(`${a.name}\0${a.version}\0${a.source ?? ""}`, `${b.name}\0${b.version}\0${b.source ?? ""}`))) {
+  if (workspaceMembers.has(pkg.id)) continue;
   const vendoredGlib = !pkg.source && pkg.name === "glib" && pkg.version === "0.18.5"
-    && path.resolve(pkg.manifest_path) === path.join(root, "src-tauri/vendor/glib/Cargo.toml");
+    && path.resolve(pkg.manifest_path) === vendoredGlibManifest;
   if (!pkg.source && !vendoredGlib) throw new Error(`Unreviewed local dependency: ${pkg.name}`);
   const dir = path.dirname(pkg.manifest_path);
   let files = licenseFiles(dir);
@@ -60,17 +71,17 @@ for (const pkg of [...metadata.packages].sort((a, b) => `${a.name}@${a.version}`
     if (pkg.name === "alloc-stdlib") files = [local("alloc-stdlib")];
     // These crates omit the repository-wide license in their published tarballs.
     if (pkg.name === "tauri-plugin") {
-      const owner = metadata.packages.find((p) => p.name === "tauri");
+      const owner = packages.find((p) => p.name === "tauri");
       files = licenseFiles(path.dirname(owner.manifest_path));
     }
     if (pkg.name === "selectors") {
-      const owner = metadata.packages.find((p) => p.name === "cssparser");
+      const owner = packages.find((p) => p.name === "cssparser");
       files = licenseFiles(path.dirname(owner.manifest_path));
     }
     // Both crates omit the repository-wide MIT license from the published tarballs.
     if (["dlopen2", "dlopen2_derive"].includes(pkg.name)) files = [local("dlopen2")];
     if (pkg.name === "libappindicator-sys") {
-      const owner = metadata.packages.find((p) => p.name === "libappindicator");
+      const owner = packages.find((p) => p.name === "libappindicator");
       files = licenseFiles(path.dirname(owner.manifest_path));
     }
   }
