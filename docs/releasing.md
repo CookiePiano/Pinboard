@@ -2,24 +2,28 @@
 
 ## Supported initial release
 
-The maintainer uses the verified **v0.1.0-r2** distribution as the initial public
-release, presented as **Pinboard 0.1.0** for Windows 11 x64 under MIT. Application,
-installer and package versions remain **0.1.0**. The immutable tag identifies the
-exact tested files and their provenance. The unsigned 0.1.0 exception applies;
-later application versions still require signing.
+The maintainer uses the verified **v0.1.0-r3** distribution as the current public
+release, presented as **Pinboard 0.1.0** for **Windows 11 x64** and **Linux
+(Ubuntu 24.04 / 26.04 LTS x64)** under MIT. Application, installer and package
+versions remain **0.1.0**. The immutable tag identifies the exact tested files and
+their provenance. The unsigned 0.1.0 exception applies; later application versions
+(`0.1.1` and later) still require signing.
 
-The earlier GitHub **v0.1.0** release was removed at the maintainer's request.
-Its existing Git tag and historical verification records are preserved; the
-current public download is **v0.1.0-r2**.
+The earlier GitHub **v0.1.0** release was removed at the maintainer's request, and
+its existing Git tag and historical verification records are preserved.
+**v0.1.0-r2** remains preserved as the immutable earlier Windows-only 0.1.0 public
+release with its own tag, assets and verification records; the current public
+download is **v0.1.0-r3**.
 
 Local historical 0.1.1 builds were development artifacts. Do not force an existing
 higher-version installation to downgrade. Preserve user data and historical
 verification records.
 
 The maintainer verifies all public files, licenses, secrets scanning and tests
-before the first source push. Protect main with required PRs, security-windows and
-resolved conversations; disable force pushes and branch deletion. With one
-maintainer, PR approvals are not mandatory, but external changes are reviewed.
+before pushing release commits. Protect main with required PRs, `security-windows`,
+`security-linux` and resolved conversations; disable force pushes and branch
+deletion. With one maintainer, PR approvals are not mandatory, but external changes
+are reviewed.
 Use CODEOWNERS for visibility. Restrict version-tag creation to administrators,
 and deny updates/deletion of version tags. Enable private vulnerability reporting,
 Dependabot, secret scanning/push protection and immutable releases.
@@ -49,28 +53,50 @@ Known maintenance notices are recorded by advisory/package/version in
 scripts/audit-maintenance.json with a review deadline. No vulnerability or yanked
 crate is exempt. New notices require review. Keep the GLib vendor integrity guard.
 
+On Linux, `.github/workflows/release-linux.yml` builds on `ubuntu-24.04` with
+`--remap-path-prefix` and locked dependencies, verifies that `npm run build` leaves
+`THIRD-PARTY-NOTICES.txt` unchanged, runs `scripts/security-check-linux.sh`
+(dependency audit, ACL/vendored-GLib checks, release `glib_variant` test, Rust
+tests and Clippy), packages `Pinboard_0.1.0_amd64.deb`, validates package metadata
+(`dpkg-deb -I`), dependency resolution (`apt-get -s install`), desktop entry
+(`desktop-file-validate`), bundled notices, and shared-library links (`ldd`), and
+emits `release-manifest-linux.json` and `SHA256SUMS-linux.txt`.
+
 ## Official publication
 
-1. Commit the tested source and lockfiles. Wait for security-windows on that commit.
-2. Create v0.1.0-r2 at that exact main commit. Do not move an existing tag.
-3. CookiePiano dispatches Release Windows from main for v0.1.0-r2. PRs and forks
-   cannot publish. The workflow checks the tag, ancestor and successful check.
+1. Commit the tested source and lockfiles. Wait for both `security-windows` and
+   `security-linux` on that commit.
+2. Create `v0.1.0-r3` at that exact `main` commit. Do not move an existing tag.
+3. CookiePiano dispatches **Release Windows** (`.github/workflows/release.yml`) and
+   **Release Linux** (`.github/workflows/release-linux.yml`) from `main` for
+   `v0.1.0-r3`. PRs and forks cannot publish. Both workflows check the tag, `main`
+   ancestry and successful `security-windows` and `security-linux` checks, and
+   safely compose into the same draft release regardless of completion order.
 4. The GitHub-hosted Windows job rebuilds the release and installs the exact final
    setup, including same-version reinstallation and data preservation, in a
-   disposable environment. Attestation runs with narrowly scoped
-   permissions; publication permissions exist only in the final draft job.
-5. Download the draft's exact files, verify hashes, manifests and build attestations.
-   Run the exact downloaded app with isolated synthetic data and a separate
-   WebView2 profile. Verify settings X closes, can reopen, and preserves pending
-   edits; save errors must keep settings open. Publish the completed draft only
-   after all checks pass. Immutable releases lock assets and the tag; changes
-   require a new release tag. Never silently replace a published download.
-6. Download the public assets again and verify the release attestation and build
-   attestation against CookiePiano/Pinboard and the release workflow.
+   disposable environment; the GitHub-hosted Linux job builds and validates the
+   exact `.deb` package on `ubuntu-24.04`. Attestation runs with narrowly scoped
+   permissions in each workflow; publication permissions exist only in each
+   workflow's final `draft` job.
+5. Download all eight draft files, verify hashes, manifests
+   (`release-manifest.json` and `release-manifest-linux.json`) and build
+   attestations from both workflows. Run the exact downloaded Windows app with
+   isolated synthetic data and a separate WebView2 profile (verify settings X
+   closes, can reopen, and preserves pending edits; save errors must keep settings
+   open), and verify the downloaded Linux `.deb` package in an isolated
+   environment. Publish the completed draft only after all checks pass. Immutable
+   releases lock assets and the tag; changes require a new release tag. Never
+   silently replace a published download.
+6. Download the public assets again and verify the release attestations and build
+   attestations against `CookiePiano/Pinboard` and both
+   `.github/workflows/release.yml` and `.github/workflows/release-linux.yml`.
 
-The five public assets are the setup EXE, portable ZIP, release-manifest.json,
-SHA256SUMS.txt and sbom.spdx.json. Keep build provenance for each. Never upload
-developer executables, app data, tokens, raw verification logs or signing keys.
+The eight public assets are `Pinboard_0.1.0_x64-setup.exe`,
+`Pinboard_0.1.0_windows-x64-portable.zip`, `Pinboard_0.1.0_amd64.deb`,
+`release-manifest.json`, `release-manifest-linux.json`, `SHA256SUMS.txt`,
+`SHA256SUMS-linux.txt` and `sbom.spdx.json`. Keep build provenance for each. Never
+upload developer executables, app data, tokens, raw verification logs or signing
+keys.
 
 If a public release is suspected to be compromised, mark it unsafe in the release
 notes, warn users through the official repository, investigate the originating

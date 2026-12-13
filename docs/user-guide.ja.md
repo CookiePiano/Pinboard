@@ -5,7 +5,7 @@
 [紹介へ戻る](../README.ja.md)
 
 まずはメモを書いてみましょう。色や設定は、必要になったときに変えられます。
-このガイドは Windows 11 向けの v0.1.0 を対象としています。画像のメモはすべて架空の例です。
+このガイドは **Windows 11 x64** および **Ubuntu 24.04 / 26.04 LTS x64** 向けの v0.1.0 を対象としています。画像のメモはすべて架空の例です。
 画像の文字が小さいときは、クリックして原寸で表示できます。
 
 [インストール](#install) · [メモを書く](#notes) · [見た目](#appearance) · [表示位置](#pin) · [非表示・削除](#hide-delete) · [カレンダー](#calendar) · [設定](#settings) · [バックアップ](#backup)
@@ -14,22 +14,35 @@
 
 ## 1. インストールして開く
 
-1. [Windows インストーラー](https://github.com/CookiePiano/Pinboard/releases/download/v0.1.0-r2/Pinboard_0.1.0_x64-setup.exe) をダウンロードします。**Windows 11 x64** が必要です。
+**Windows 11 x64**
+
+1. [Windows インストーラー](https://github.com/CookiePiano/Pinboard/releases/download/v0.1.0-r3/Pinboard_0.1.0_x64-setup.exe) をダウンロードします。**Windows 11 x64** が必要です。
 2. インストーラーを実行し、画面の案内に従います。
 3. Windows のスタートメニューから **Pinboard** を開き、表示されたメモに入力します。
 
+**インストールせずに使う場合：** [ポータブル版 ZIP](https://github.com/CookiePiano/Pinboard/releases/download/v0.1.0-r3/Pinboard_0.1.0_windows-x64-portable.zip) をダウンロードして展開し、`Pinboard.exe` を実行します。ZIP の中から直接実行しないでください。
+ポータブル版も、実行ファイルの隣ではなく PC のアプリデータフォルダーにメモを保存します。別の PC へ移すときは [バックアップとエクスポート](#backup) を使います。
+
+**Linux (Ubuntu 24.04 / 26.04 LTS x64)**
+
+1. [Ubuntu 用 `.deb` パッケージ](https://github.com/CookiePiano/Pinboard/releases/download/v0.1.0-r3/Pinboard_0.1.0_amd64.deb) をダウンロードします。
+2. ターミナルで次のコマンドを実行してインストールします。
+
+```bash
+sudo apt install ./Pinboard_0.1.0_amd64.deb
+```
+
+3. アプリ一覧から **Pinboard** を開くか、ターミナルで `pinboard` を実行します（`pinboard --settings` で設定画面を直接開けます）。
+
 アカウントや AI への接続は不要です。初期設定では、この PC にメモが保存されます。
 初回の表示言語は韓国語です。メモの歯車をクリックし、**일반 → 언어 (Language Setting) → 日本語** を選んでください。以下の画像は日本語の画面です。
-
-**インストールせずに使う場合：** [ポータブル版 ZIP](https://github.com/CookiePiano/Pinboard/releases/download/v0.1.0-r2/Pinboard_0.1.0_windows-x64-portable.zip) をダウンロードして展開し、`Pinboard.exe` を実行します。ZIP の中から直接実行しないでください。
-ポータブル版も、実行ファイルの隣ではなく PC のアプリデータフォルダーにメモを保存します。別の PC へ移すときは [バックアップとエクスポート](#backup) を使います。
 
 <a id="download-safety"></a>
 
 ### Windows に発行元の警告が表示されたら
 
 初回リリースの 0.1.0 は署名されていないため、発行元不明の警告が表示される場合があります。
-[公式リリースページ](https://github.com/CookiePiano/Pinboard/releases/tag/v0.1.0-r2) から入手したファイルであることと、上のリンクとファイル名が一致することを確認してください。
+[公式リリースページ](https://github.com/CookiePiano/Pinboard/releases/tag/v0.1.0-r3) から入手したファイルであることと、上のリンクとファイル名が一致することを確認してください。
 この確認だけで安全性が保証されるわけではありません。入手元が不明なファイルは実行しないでください。
 Windows のセキュリティ保護は有効にしておきます。詳しい確認方法は [ファイル検証ガイド（英語）](download-verification.md) を参照してください。
 
@@ -113,7 +126,7 @@ Windows のセキュリティ保護は有効にしておきます。詳しい確
 
 自動起動とグローバルショートカットは初期状態では無効です。ほかのアプリが使っている組み合わせは設定できない場合があります。
 
-> **設定ウィンドウが閉じない場合：** 修正版 **v0.1.0-r2** を新しくダウンロードして再インストールしてください。アプリのバージョンは 0.1.0 のままです。以前の v0.1.0 のダウンロードには修正が含まれません。
+> **設定ウィンドウが閉じない場合：** 最新版 **v0.1.0-r3** を新しくダウンロードして再インストールしてください。アプリのバージョンは 0.1.0 のままです。以前の v0.1.0 のダウンロードには修正が含まれません。
 
 <a id="backup"></a>
 

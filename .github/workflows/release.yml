@@ -4,10 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Reviewed corrected build of application version 0.1.0
+        description: Reviewed release build of application version 0.1.0
         required: true
         type: choice
         options:
+          - v0.1.0-r3
           - v0.1.0-r2
 
 permissions:
@@ -39,16 +40,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
-          if ($env:RELEASE_TAG -cne 'v0.1.0-r2') { throw 'Unexpected release tag' }
+          if ($env:RELEASE_TAG -cne 'v0.1.0-r3' -and $env:RELEASE_TAG -cne 'v0.1.0-r2') { throw 'Unexpected release tag' }
           $sha = git rev-parse HEAD
           if ($LASTEXITCODE -ne 0 -or $sha -notmatch '^[0-9a-f]{40}$') { throw 'Invalid commit' }
           if ($sha -cne $env:GITHUB_SHA) { throw 'Dispatch main must identify the exact tagged commit' }
           git merge-base --is-ancestor $sha origin/main
           if ($LASTEXITCODE -ne 0) { throw 'Release commit is not on main' }
-          $checks = gh api "repos/CookiePiano/Pinboard/commits/$sha/check-runs"
+          $checks = gh api "repos/CookiePiano/Pinboard/commits/$sha/check-runs?per_page=100"
           if ($LASTEXITCODE -ne 0) { throw 'Cannot verify required checks' }
-          $passed = ($checks | ConvertFrom-Json).check_runs | Where-Object { $_.name -eq 'security-windows' -and $_.conclusion -eq 'success' -and $_.app.slug -eq 'github-actions' }
-          if (!$passed) { throw 'The release commit has not passed security-windows' }
+          $runs = ($checks | ConvertFrom-Json).check_runs
+          $requiredChecks = if ($env:RELEASE_TAG -ceq 'v0.1.0-r3') { @('security-windows', 'security-linux') } else { @('security-windows') }
+          foreach ($required in $requiredChecks) {
+            $passed = $runs | Where-Object { $_.name -eq $required -and $_.conclusion -eq 'success' -and $_.app.slug -eq 'github-actions' }
+            if (!$passed) { throw "The release commit has not passed $required" }
+          }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24.13.1'
@@ -65,7 +70,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo fetch --manifest-path src-tauri/Cargo.toml --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Build and validate the unsigned 0.1.0 correction
+      - name: Build and validate the unsigned 0.1.0 release
         shell: pwsh
         env:
           PINBOARD_RELEASE_TAG: ${{ inputs.tag }}
@@ -118,12 +123,41 @@ jobs:
           artifact-ids: ${{ needs.build.outputs.artifact-id }}
           merge-multiple: true
           path: artifacts
-      - name: Create a draft with every public asset
+      - name: Create or update draft release with Windows assets
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          gh release create v0.1.0-r2 --repo CookiePiano/Pinboard --verify-tag --draft
-          --title "Pinboard 0.1.0 (r2) — 설정 닫기 수정" --notes-file docs/release-notes-0.1.0-r2.md
-          artifacts/Pinboard_0.1.0_x64-setup.exe
-          artifacts/Pinboard_0.1.0_windows-x64-portable.zip
-          artifacts/release-manifest.json artifacts/SHA256SUMS.txt artifacts/sbom.spdx.json
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          case "$RELEASE_TAG" in
+            v0.1.0-r3)
+              TITLE="Pinboard 0.1.0 (r3) — Windows · Ubuntu Linux"
+              NOTES="docs/release-notes-0.1.0-r3.md"
+              ;;
+            v0.1.0-r2)
+              TITLE="Pinboard 0.1.0 (r2) — 설정 닫기 수정"
+              NOTES="docs/release-notes-0.1.0-r2.md"
+              ;;
+            *)
+              echo "Unexpected release tag: $RELEASE_TAG" >&2
+              exit 1
+              ;;
+          esac
+          assets=(
+            artifacts/Pinboard_0.1.0_x64-setup.exe
+            artifacts/Pinboard_0.1.0_windows-x64-portable.zip
+            artifacts/release-manifest.json
+            artifacts/SHA256SUMS.txt
+            artifacts/sbom.spdx.json
+          )
+          if gh release view "$RELEASE_TAG" --repo CookiePiano/Pinboard >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" --repo CookiePiano/Pinboard --clobber=false "${assets[@]}"
+            gh release edit "$RELEASE_TAG" --repo CookiePiano/Pinboard --title "$TITLE" --notes-file "$NOTES"
+          else
+            if ! gh release create "$RELEASE_TAG" --repo CookiePiano/Pinboard --verify-tag --draft \
+              --title "$TITLE" --notes-file "$NOTES" "${assets[@]}"; then
+              gh release view "$RELEASE_TAG" --repo CookiePiano/Pinboard >/dev/null 2>&1
+              gh release upload "$RELEASE_TAG" --repo CookiePiano/Pinboard --clobber=false "${assets[@]}"
+              gh release edit "$RELEASE_TAG" --repo CookiePiano/Pinboard --title "$TITLE" --notes-file "$NOTES"
+            fi
+          fi

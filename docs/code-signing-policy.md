@@ -10,7 +10,16 @@ attestations provide independently verifiable repository provenance.
 
 The maintainer-requested `v0.1.0-r2` correction retains application version 0.1.0
 and the same unsigned exception. It is a separate immutable distribution with its
-own tag, hashes and attestations. The exception does not cover later app versions.
+own tag, hashes and attestations.
+
+The current `v0.1.0-r3` unified release also retains application version 0.1.0 and
+the same unsigned 0.1.0 exception while adding official Linux Ubuntu 24.04 / 26.04
+LTS x64 `.deb` packages (`UnsignedLinuxDeb`) alongside Windows 11 x64
+(`UnsignedInitial`). It is a separate immutable distribution with its own tag,
+hashes, manifests (`release-manifest.json` and `release-manifest-linux.json`), and
+GitHub attestations from `.github/workflows/release.yml` and
+`.github/workflows/release-linux.yml`. The unsigned exception does not cover later
+app versions (`0.1.1` or later).
 
 ## Responsible people
 
