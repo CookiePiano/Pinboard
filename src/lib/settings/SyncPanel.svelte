@@ -6,6 +6,7 @@
   import { api, type Settings, type SyncStatus } from "../ipc";
   import Segmented from "./Segmented.svelte";
   import { describeStatus } from "./status";
+  import { isLinux } from "../platform";
 
   let {
     settings,
@@ -64,7 +65,7 @@
     pickingFolder = true;
     actionError = null;
     try {
-      const dir = await open({ directory: true, title: $t.pickSyncFolder, defaultPath: settings.folderRoot ?? suggestion ?? undefined });
+      const dir = await open({ directory: true, title: isLinux ? $t.pickSyncFolderLinux : $t.pickSyncFolder, defaultPath: settings.folderRoot ?? suggestion ?? undefined });
       if (typeof dir === "string") await connectFolder(dir);
     } catch (e) { actionError = String(e); }
     finally { pickingFolder = false; }
@@ -136,7 +137,7 @@
   {#if mode === "local"}
     <p class="hint note">{$t.localStorageHint}</p>
   {:else}
-    <p class="hint note">{$t.cloudStorageHint}</p>
+    <p class="hint note">{isLinux ? $t.cloudStorageHintLinux : $t.cloudStorageHint}</p>
     <div class="row">
       <div class="row-text">
         {$t.syncFolder}
@@ -151,7 +152,7 @@
     {#if suggestion && settings.folderRoot !== suggestion}
       <div class="row">
         <div class="row-text">
-          {$t.driveFolderFound}
+          {isLinux ? $t.driveFolderFoundLinux : $t.driveFolderFound}
           <span class="path">{suggestion}</span>
         </div>
         <button class="btn" disabled={saving || pickingFolder} onclick={() => connectFolder(suggestion!)}>{$t.useFolder}</button>

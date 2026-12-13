@@ -88,6 +88,16 @@
   filter: brightness(0.97);
 }
 
+:root[data-theme="dark"] .btn {
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.1),
+    0 1px 2px rgb(0 0 0 / 0.25);
+}
+
+:root[data-theme="dark"] .btn:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+
 .btn:disabled {
   opacity: 0.55;
   cursor: default;
@@ -100,6 +110,8 @@
   padding: 6px 10px; border: 1px solid var(--rule); border-radius: var(--radius-control);
   font: inherit; color: var(--text); background: var(--field); min-width: 0;
 }
+select option { color: var(--ink); background: #fff; }
+:root[data-theme="dark"] select option { color: #e9edf1; background: #262b30; }
 .number-input { width: 78px; user-select: text; }
 input[type="color"] { width: 40px; height: 30px; padding: 3px; border: 1px solid var(--rule); border-radius: 6px; background: var(--field); }
 
@@ -151,7 +163,7 @@ input[type="color"] { width: 40px; height: 30px; padding: 3px; border: 1px solid
 }
 
 .steps code {
-  font-family: "Cascadia Mono", Consolas, monospace;
+  font-family: "Cascadia Mono", Consolas, "Ubuntu Sans Mono", "DejaVu Sans Mono", monospace;
   font-size: 0.95em;
   user-select: text;
 }

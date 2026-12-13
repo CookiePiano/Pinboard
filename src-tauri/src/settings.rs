@@ -20,10 +20,10 @@ impl Default for SelectionTools {
 impl SelectionTools {
     pub fn validate(&self) -> Result<(), String> {
         if !self.size_step.is_finite() || !(0.5..=12.0).contains(&self.size_step) {
-            return Err(tr!("크기 조절 간격은 0.5~12pt로 입력하세요.", "Size step must be between 0.5 and 12pt."; "字号调整步长须在 0.5–12pt 之间。", "サイズの変更幅は 0.5～12pt で指定してください。"; "L'écart de taille doit être compris entre 0,5 et 12 pt.", "El paso de tamaño debe estar entre 0,5 y 12 pt.").into());
+            return Err(tr!("크기 조절 간격은 0.5~12pt로 입력하세요.", "Size step must be between 0.5 and 12pt."; "字号调整步长须在 0.5–12pt 之间。", "サイズの変更幅は 0.5～12pt で指定してください。"; "L'écart de taille doit être compris entre 0,5 et 12 pt.", "El paso de tamaño debe estar entre 0,5 y 12 pt."));
         }
         if !crate::model::hex_color(&self.highlight_color) {
-            return Err(tr!("올바른 형광펜 색상을 선택하세요.", "Choose a valid highlight color."; "请选择有效的高亮颜色。", "有効な蛍光ペンの色を選んでください。"; "Choisissez une couleur de surlignage valide.", "Elige un color de resaltado válido.").into());
+            return Err(tr!("올바른 형광펜 색상을 선택하세요.", "Choose a valid highlight color."; "请选择有效的高亮颜色。", "有効な蛍光ペンの色を選んでください。"; "Choisissez une couleur de surlignage valide.", "Elige un color de resaltado válido."));
         }
         Ok(())
     }

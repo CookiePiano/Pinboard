@@ -141,6 +141,7 @@ const openLinks = EditorView.domEventHandlers({
 
 /** Enter continues an ordinary bullet list; an empty item ends it. */
 function continueList(view: EditorView): boolean {
+  if (view.composing) return false;
   const { state } = view;
   const range = state.selection.main;
   if (!range.empty) return false;
@@ -172,7 +173,7 @@ const highlight = HighlightStyle.define([
   { tag: tags.strikethrough, textDecoration: "line-through" },
   { tag: tags.link, color: "var(--link)", textDecoration: "underline" },
   { tag: tags.url, color: "var(--link)" },
-  { tag: tags.monospace, fontFamily: '"Cascadia Mono", Consolas, monospace', fontSize: "0.92em" },
+  { tag: tags.monospace, fontFamily: '"Cascadia Mono", Consolas, "Ubuntu Sans Mono", "DejaVu Sans Mono", monospace', fontSize: "0.92em" },
   { tag: [tags.processingInstruction, tags.meta, tags.contentSeparator], color: "var(--faint)" },
 ]);
 
@@ -247,7 +248,7 @@ export function createEditor(parent: HTMLElement, doc: string, onChange: (state:
           if ((u.docChanged || u.startState.field(textFormats) !== u.state.field(textFormats)) && !u.transactions.some((transaction) => transaction.annotation(Transaction.remote))) {
             onChange(u.state);
           }
-          if (u.selectionSet || u.docChanged || u.viewportChanged || u.focusChanged || u.transactions.some((tr) => tr.effects.some((e) => e.is(setFormats)))) scheduleSelection(u.view);
+          if (u.selectionSet || u.docChanged || u.viewportChanged || u.geometryChanged || u.focusChanged || u.transactions.some((tr) => tr.effects.some((e) => e.is(setFormats)))) scheduleSelection(u.view);
         }),
       ],
     }),

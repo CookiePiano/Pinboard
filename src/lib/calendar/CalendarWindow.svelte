@@ -5,6 +5,7 @@
   import { ArrowUpToLine, CalendarDays, ChevronLeft, ChevronRight, Monitor, Pin, StickyNote, Trash, X } from "@lucide/svelte";
   import { api, type PinMode } from "../ipc";
   import { dragWindow } from "../window-drag";
+  import ResizeHandles from "../ResizeHandles.svelte";
   import { language, t } from "../i18n";
   import PinPanel from "../note/PinPanel.svelte";
   import { calendarApi, type CalendarNote, type CalendarPreview } from "./api";
@@ -142,7 +143,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    if (e.key !== "Escape") return;
+    if (e.isComposing || e.key !== "Escape") return;
     if (pinOpen) pinOpen = false;
     else if (confirming) confirming = false;
     else void win.close();
@@ -239,6 +240,7 @@
   {#if error || dayError || loadError}
     <div class="error" role="alert">{error ?? dayError ?? loadError}<button onclick={() => { error = null; void refresh(); }}>{$text.retry}</button></div>
   {/if}
+  <ResizeHandles />
 </main>
 
 <style>
@@ -265,7 +267,7 @@
   .empty strong { font-size: 14px; font-weight: 600; }
   .empty p { margin: 0; }
   .note-card { display: flex; flex-direction: column; gap: 8px; width: 100%; min-height: 116px; margin-bottom: 12px; padding: 14px; border: 1px solid rgb(127 137 145 / 0.18); border-radius: 8px; background: rgb(var(--card-tint) / 0.65); color: var(--ink); text-align: left; cursor: pointer; }
-  .note-card.dark { color: #eef1f4; }
+  .note-card.dark { background: rgb(var(--card-tint) / 0.86); color: #eef1f4; }
   .note-card:hover { border-color: var(--accent); }
   .note-card h3, .note-card p { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; margin: 0; }
   .note-card h3 { line-clamp: 2; -webkit-line-clamp: 2; font-size: 13px; font-weight: 650; line-height: 1.5; }
@@ -273,7 +275,15 @@
   .note-card time { display: block; margin-top: auto; padding-top: 4px; font-size: 10px; opacity: 0.6; }
   .cards::-webkit-scrollbar { width: 8px; }
   .cards::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 4px; background: rgb(127 137 145 / 0.35) padding-box; }
+  :global([data-platform="linux"]) .calendar { border-color: rgb(31 37 43 / 0.18); }
+  :global([data-platform="linux"]) .cards::-webkit-scrollbar { width: 12px; }
+  :global([data-platform="linux"]) .cards::-webkit-scrollbar-thumb { border: 2px solid transparent; border-right-width: 5px; border-radius: 6px; }
   :global([data-theme="dark"]) .calendar { --ink: #e9edf1; --ink-soft: #b5bfc8; --ink-faint: #87929c; --accent: #8fbadb; --accent-soft: rgb(143 186 219 / 0.18); --danger: #e59a94; background: #20252a; border-color: rgb(255 255 255 / 0.14); }
+  :global([data-platform="linux"][data-theme="dark"]) .calendar { border-color: rgb(255 255 255 / 0.16); }
+  :global([data-theme="dark"]) .icon:hover, :global([data-theme="dark"]) .today:hover { background: rgb(255 255 255 / 0.1); }
+  :global([data-theme="dark"]) .today { border-color: rgb(255 255 255 / 0.18); }
+  :global([data-theme="dark"]) .day.is-today { border-color: rgb(143 186 219 / 0.55); }
+  :global([data-theme="dark"]) .icon.delete.armed { background: rgb(229 154 148 / 0.16); }
   :global([data-theme="dark"]) .day { background: rgb(255 255 255 / 0.05); }
   :global([data-theme="dark"]) .day:hover { background: rgb(255 255 255 / 0.1); }
   :global([data-theme="dark"]) .day.selected { background: var(--accent-soft); }

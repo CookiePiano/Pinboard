@@ -1,6 +1,6 @@
 import type { CalendarNote } from "./api";
 
-// Local getters deliberately follow Windows time zone settings, rather than UTC.
+// Local getters deliberately follow OS time zone settings, rather than UTC.
 export function dateKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }

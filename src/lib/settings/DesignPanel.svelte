@@ -21,6 +21,42 @@
   let detailVersion = 0;
 
   function title(item: DesignSummary) { return item.title.slice(0, 80) || $t.untitledNote; }
+  const MAX_IMAGE = 8 * 1024 * 1024;
+  let webpEncoding: boolean | undefined;
+  function supportsWebp() {
+    if (webpEncoding === undefined) {
+      const probe = document.createElement("canvas");
+      probe.width = probe.height = 1;
+      webpEncoding = probe.toDataURL("image/webp").startsWith("data:image/webp");
+    }
+    return webpEncoding;
+  }
+  function opaque(canvas: HTMLCanvasElement) {
+    const pixels = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data;
+    for (let i = 3; i < pixels.length; i += 4) if (pixels[i] < 255) return false;
+    return true;
+  }
+  // WebKitGTK cannot encode WebP and silently returns PNG, which often exceeds the backend limit.
+  function encodeBackground(canvas: HTMLCanvasElement): string | null {
+    if (supportsWebp()) {
+      const webp = canvas.toDataURL("image/webp", 0.88);
+      return webp.length <= MAX_IMAGE ? webp : null;
+    }
+    let source = canvas;
+    if (!opaque(canvas)) {
+      const png = canvas.toDataURL("image/png");
+      if (png.length <= MAX_IMAGE) return png;
+      source = document.createElement("canvas");
+      source.width = canvas.width;
+      source.height = canvas.height;
+      const context = source.getContext("2d")!;
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, source.width, source.height);
+      context.drawImage(canvas, 0, 0);
+    }
+    const jpeg = source.toDataURL("image/jpeg", 0.88);
+    return jpeg.length <= MAX_IMAGE ? jpeg : null;
+  }
   async function selectNote(id: string) {
     selected = id;
     note = null;
@@ -73,8 +109,8 @@
       canvas.height = Math.max(1, Math.round(image.height * ratio));
       canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
       image.close();
-      const data = canvas.toDataURL("image/webp", 0.88);
-      if (data.length > 8 * 1024 * 1024) throw new Error();
+      const data = encodeBackground(canvas);
+      if (!data) throw new Error();
       if (alive && selected === target) { update({ image: data, opacity: note?.background?.opacity ?? 0.3 }); await flush(); }
     } catch { if (alive) error = $t.imageError; }
     finally { if (alive) { busy = false; input.value = ""; } }

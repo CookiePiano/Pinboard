@@ -9,7 +9,7 @@ export function dragWindow(node: HTMLElement, report: (error: unknown) => void =
     if (pointer !== id) return;
     pointer = null;
     cancelAnimationFrame(frame); frame = 0;
-    if (notify) void ready.then(() => api.dragNote("end")).catch(report);
+    if (notify) void ready.then(manual => { if (manual) return api.dragNote("end"); }).catch(report);
     if (node.hasPointerCapture(id)) node.releasePointerCapture(id);
   }
   function start(event: PointerEvent) {

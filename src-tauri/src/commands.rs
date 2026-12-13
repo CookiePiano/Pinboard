@@ -13,21 +13,42 @@ use tauri_plugin_opener::OpenerExt;
 
 type Res<T> = Result<T, String>;
 
+fn settings_max_height(area_width: u32, area_height: u32, scale: f64) -> Option<f64> {
+    if area_width == 0 || area_height == 0 || !scale.is_finite() || scale <= 0.0 {
+        return None;
+    }
+    Some((area_height as f64 / scale - 24.0).max(460.0))
+}
+
+fn needs_height_resize(current: f64, desired: f64) -> bool {
+    (current - desired).abs() >= 1.0
+}
+
 #[tauri::command]
 pub async fn fit_settings(window: WebviewWindow, height: f64) -> Res<()> {
     if window.label() != windows::SETTINGS_LABEL || !height.is_finite() { return Err("Invalid settings size.".into()); }
+    if window.is_maximized().unwrap_or(false) { return Ok(()); }
     let Some(monitor) = window.current_monitor().map_err(err)? else { return Ok(()) };
-    let scale = monitor.scale_factor();
+    let monitor_scale = monitor.scale_factor();
     let area = monitor.work_area();
-    let max_height = (area.size.height as f64 / scale - 24.0).max(460.0);
-    let size = window.inner_size().map_err(err)?.to_logical::<f64>(scale);
+    let Some(max_height) = settings_max_height(area.size.width, area.size.height, monitor_scale) else { return Ok(()) };
+    let win_scale = window
+        .scale_factor()
+        .ok()
+        .filter(|scale| scale.is_finite() && *scale > 0.0)
+        .unwrap_or(monitor_scale);
+    let size = window.inner_size().map_err(err)?.to_logical::<f64>(win_scale);
     let desired = height.ceil().max(780.0).min(max_height);
-    window.set_size(tauri::LogicalSize::new(size.width, desired)).map_err(err)?;
-    let position = window.outer_position().map_err(err)?.to_logical::<f64>(scale);
-    let top = area.position.y as f64 / scale + 12.0;
-    let bottom = top + max_height;
-    if position.y < top || position.y + desired > bottom {
-        window.set_position(tauri::LogicalPosition::new(position.x, (bottom - desired).max(top))).map_err(err)?;
+    if needs_height_resize(size.height, desired) {
+        window.set_size(tauri::LogicalSize::new(size.width, desired)).map_err(err)?;
+    }
+    if window.is_visible().unwrap_or(false) && crate::platform::supports_window_position(&window) {
+        let position = window.outer_position().map_err(err)?.to_logical::<f64>(win_scale);
+        let top = area.position.y as f64 / monitor_scale + 12.0;
+        let bottom = top + max_height;
+        if position.y < top || position.y + desired > bottom {
+            window.set_position(tauri::LogicalPosition::new(position.x, (bottom - desired).max(top))).map_err(err)?;
+        }
     }
     Ok(())
 }
@@ -176,7 +197,7 @@ fn patch_note_shared(state: &AppState, id: &str, patch: NotePatch) -> Res<(crate
                 if f.from < end || f.from >= f.to || f.to > length
                     || f.size.is_some_and(|s| !s.is_finite() || !(6.0..=96.0).contains(&s))
                     || f.highlight.as_ref().is_some_and(|c| !crate::model::hex_color(c)) {
-                    return Err(tr!("텍스트 서식 범위가 올바르지 않습니다.", "Invalid text formatting range."; "文本格式范围无效。", "テキストの書式範囲が無効です。"; "Plage de mise en forme du texte non valide.", "Rango de formato de texto no válido.").into());
+                    return Err(tr!("텍스트 서식 범위가 올바르지 않습니다.", "Invalid text formatting range."; "文本格式范围无效。", "テキストの書式範囲が無効です。"; "Plage de mise en forme du texte non valide.", "Rango de formato de texto no válido."));
                 }
                 end = f.to;
             }
@@ -188,7 +209,7 @@ fn patch_note_shared(state: &AppState, id: &str, patch: NotePatch) -> Res<(crate
                 if !background.opacity.is_finite() || !background.image.starts_with("data:image/")
                     || !["data:image/jpeg;base64,", "data:image/png;base64,", "data:image/webp;base64,"].iter().any(|p| background.image.starts_with(p))
                     || background.image.len() > 8 * 1024 * 1024 {
-                    return Err(tr!("배경 이미지를 읽을 수 없습니다.", "Cannot read the background image."; "无法读取背景图片。", "背景画像を読み込めません。"; "Impossible de lire l'image d'arrière-plan.", "No se puede leer la imagen de fondo.").into());
+                    return Err(tr!("배경 이미지를 읽을 수 없습니다.", "Cannot read the background image."; "无法读取背景图片。", "背景画像を読み込めません。"; "Impossible de lire l'image d'arrière-plan.", "No se puede leer la imagen de fondo."));
                 }
                 background.opacity = background.opacity.clamp(0.0, 1.0);
                 note.background = Some(background);
@@ -399,7 +420,7 @@ pub async fn gdrive_connect(app: AppHandle, client_id: String, client_secret: St
         s => s.to_string(),
     };
     if client_id.is_empty() {
-        return Err(tr!("클라이언트 ID를 입력하세요.", "Enter the client ID."; "请输入客户端 ID。", "クライアント ID を入力してください。"; "Saisissez l'ID client.", "Introduce el ID de cliente.").into());
+        return Err(tr!("클라이언트 ID를 입력하세요.", "Enter the client ID."; "请输入客户端 ID。", "クライアント ID を入力してください。"; "Saisissez l'ID client.", "Introduce el ID de cliente."));
     }
     let opener = app.clone();
     let (id, secret) = (client_id.clone(), client_secret.clone());
@@ -475,16 +496,66 @@ pub fn open_data_dir(app: AppHandle, state: State<AppState>) -> Res<()> {
 }
 
 
-/// Finds a Google Drive for Desktop folder to offer as the sync folder.
+#[cfg(any(not(windows), test))]
+fn linux_folder_candidates(home: Option<&std::path::Path>) -> Vec<std::path::PathBuf> {
+    let Some(home) = home.filter(|dir| !dir.as_os_str().is_empty()) else {
+        return Vec::new();
+    };
+    vec![
+        home.join("GoogleDrive"),
+        home.join("Google Drive"),
+        home.join("google-drive"),
+    ]
+}
+
+/// Finds a cloud sync folder to offer as the sync folder.
 #[tauri::command]
 pub fn suggest_folder() -> Option<String> {
-    let candidates: Vec<std::path::PathBuf> = if cfg!(windows) {
-        ('C'..='Z')
-            .flat_map(|d| ["내 드라이브", "My Drive"].map(|n| format!("{d}:\\{n}").into()))
-            .collect()
-    } else {
-        let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
-        vec![home.join("GoogleDrive"), home.join("Google Drive")]
+    #[cfg(windows)]
+    let candidates: Vec<std::path::PathBuf> = ('C'..='Z')
+        .flat_map(|d| ["내 드라이브", "My Drive"].map(|n| format!("{d}:\\{n}").into()))
+        .collect();
+    #[cfg(not(windows))]
+    let candidates: Vec<std::path::PathBuf> = {
+        let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+        linux_folder_candidates(home.as_deref())
     };
     candidates.into_iter().find(|p| p.is_dir()).map(|p| p.display().to_string())
+}
+
+#[cfg(test)]
+mod folder_tests {
+    use super::{linux_folder_candidates, needs_height_resize, settings_max_height};
+    use std::path::Path;
+
+    #[test]
+    fn fit_settings_ignores_zero_sized_or_invalid_monitors() {
+        assert_eq!(settings_max_height(0, 0, 1.0), None);
+        assert_eq!(settings_max_height(1920, 0, 2.0), None);
+        assert_eq!(settings_max_height(1920, 1080, 0.0), None);
+        assert_eq!(settings_max_height(4608, 2592, 2.0), Some(1272.0));
+    }
+
+    #[test]
+    fn fit_settings_skips_subpixel_height_changes() {
+        assert!(!needs_height_resize(780.0, 780.0));
+        assert!(!needs_height_resize(780.4, 780.0));
+        assert!(!needs_height_resize(779.1, 780.0));
+        assert!(needs_height_resize(780.0, 781.0));
+        assert!(needs_height_resize(820.0, 780.0));
+    }
+
+    #[test]
+    fn linux_folder_candidates_ignore_missing_or_empty_home() {
+        assert!(linux_folder_candidates(None).is_empty());
+        assert!(linux_folder_candidates(Some(Path::new(""))).is_empty());
+        assert_eq!(
+            linux_folder_candidates(Some(Path::new("/home/tester"))),
+            vec![
+                Path::new("/home/tester/GoogleDrive").to_path_buf(),
+                Path::new("/home/tester/Google Drive").to_path_buf(),
+                Path::new("/home/tester/google-drive").to_path_buf(),
+            ]
+        );
+    }
 }

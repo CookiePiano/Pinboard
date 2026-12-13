@@ -8,6 +8,7 @@
   import { aiText } from "../mcp/i18n";
   import { flushDesignSaves } from "./design-saves";
   import { describeStatus } from "./status";
+  import ResizeHandles from "../ResizeHandles.svelte";
 
   const win = getCurrentWebviewWindow();
   const sections = [
@@ -29,6 +30,15 @@
   let saving = $state(false);
   let page: HTMLDivElement;
   let transferBusy = $state(false);
+  let manualResize = false;
+  let lastFittedHeight = 0;
+
+  function dragSettings(event: MouseEvent) {
+    if (event.button !== 0 || event.detail !== 1) return;
+    if ((event.target as Element).closest("button, input, select, a, textarea")) return;
+    event.preventDefault();
+    void win.startDragging().catch(() => {});
+  }
   async function save(next: Settings) {
     if (saving) return;
     saving = true;
@@ -43,8 +53,15 @@
     const tick = setInterval(() => (now = Date.now()), 20_000);
     let resizeTimer: ReturnType<typeof setTimeout>;
     const observer = new ResizeObserver(() => {
+      if (manualResize) return;
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => { if (page) void api.fitSettings(page.scrollHeight + 96).catch(() => {}); }, 80);
+      resizeTimer = setTimeout(() => {
+        if (!page || manualResize) return;
+        const desired = Math.ceil(page.scrollHeight + 96);
+        if (Math.abs(desired - lastFittedHeight) <= 2) return;
+        lastFittedHeight = desired;
+        void api.fitSettings(desired).catch(() => { lastFittedHeight = 0; });
+      }, 80);
     });
     observer.observe(page);
     let closing = false;
@@ -81,8 +98,9 @@
 </script>
 
 <div class="shell" inert={transferBusy}>
-  <nav class="side" data-tauri-drag-region>
-    <div class="brand" data-tauri-drag-region>
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <nav class="side" onmousedown={dragSettings}>
+    <div class="brand">
       <img src="/pinboard.svg" alt="" width="22" height="22" />
       Pinboard
     </div>
@@ -105,8 +123,9 @@
   </nav>
 
   <main>
-    <header data-tauri-drag-region>
-      <h1 data-tauri-drag-region>{current.label === "ai" ? $aiText.title : $t[current.label]}</h1>
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <header onmousedown={dragSettings}>
+      <h1>{current.label === "ai" ? $aiText.title : $t[current.label]}</h1>
       <div class="controls">
         <button aria-label={$t.minimize} onclick={() => win.minimize()}><Minus size={16} strokeWidth={1.8} /></button>
         <button aria-label={$t.close} class="close" onclick={() => win.close()}><X size={16} strokeWidth={1.8} /></button>
@@ -145,6 +164,7 @@
       </div>
     </div>
   </main>
+  <ResizeHandles onResizeStart={() => { manualResize = true; }} />
 </div>
 
 <style>
@@ -181,10 +201,24 @@
       --select: rgb(255 255 255 / 0.08);
       --accent: #8fbadb;
       --accent-soft: rgb(143 186 219 / 0.18);
+      --danger: #e59a94;
       color-scheme: dark;
   }
 
+  :global([data-platform="linux"]) .shell {
+    --side: rgb(229 235 240 / 0.97);
+    --surface: rgb(249 250 251 / 0.99);
+    border: 1px solid rgb(31 37 43 / 0.18);
+  }
+
+  :global([data-platform="linux"][data-theme="dark"]) .shell {
+    --side: rgb(27 31 36 / 0.97);
+    --surface: rgb(32 37 42 / 0.99);
+    border-color: rgb(255 255 255 / 0.14);
+  }
+
   .side {
+    touch-action: none;
     display: flex;
     flex-direction: column;
     padding: 14px 10px 12px;
@@ -283,6 +317,7 @@
   }
 
   header {
+    touch-action: none;
     display: flex;
     align-items: center;
     height: 56px;
@@ -330,6 +365,7 @@
     min-height: 0;
     flex: 1;
     overflow: auto;
+    scrollbar-gutter: stable;
     padding: 4px 32px 32px;
   }
 
@@ -343,5 +379,15 @@
     border-radius: 5px;
     border: 3px solid transparent;
     background: rgb(127 127 127 / 0.3) padding-box;
+  }
+
+  :global([data-platform="linux"]) .content::-webkit-scrollbar {
+    width: 12px;
+  }
+
+  :global([data-platform="linux"]) .content::-webkit-scrollbar-thumb {
+    border-radius: 6px;
+    border: 2px solid transparent;
+    border-right-width: 5px;
   }
 </style>

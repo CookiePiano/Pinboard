@@ -81,11 +81,26 @@
     finally { busy = false; }
   }
 
+  function copyFallback(text: string) {
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.readOnly = true;
+    area.style.cssText = "position: fixed; top: 0; left: 0; opacity: 0; user-select: text;";
+    document.body.append(area);
+    area.focus();
+    area.select();
+    try { return document.execCommand("copy"); }
+    finally { area.remove(); active?.focus(); }
+  }
+
   async function copy(client: McpClient) {
     if (!settings) return;
     error = null;
+    const text = configuration(settings, client);
     try {
-      await navigator.clipboard.writeText(configuration(settings, client));
+      try { await navigator.clipboard.writeText(text); }
+      catch (cause) { if (!copyFallback(text)) throw cause; }
       if (!alive) return;
       copied = client;
       clearTimeout(copyTimer);
@@ -240,7 +255,7 @@
     border-radius: var(--radius-control);
     background: var(--field);
     color: var(--text);
-    font: 11.5px/1.6 "Cascadia Mono", Consolas, monospace;
+    font: 11.5px/1.6 "Cascadia Mono", Consolas, "Ubuntu Sans Mono", "DejaVu Sans Mono", monospace;
     user-select: text;
     white-space: pre;
   }
