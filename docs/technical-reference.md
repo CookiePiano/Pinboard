@@ -2,17 +2,19 @@
 
 For development and detailed behavior. For everyday use, see the [user guide](user-guide.en.md).
 
-**Windows 11 x64 · First public version: 0.1.0 · MIT**
+**Windows 11 x64 · Linux (Ubuntu 24.04 / 26.04 LTS x64) · Public version: 0.1.0 (v0.1.0-r3) · MIT**
 
 [Official downloads](https://github.com/CookiePiano/Pinboard/releases) ·
 [Verify a download](download-verification.md) ·
 [Privacy](privacy.md) · [Code signing policy](code-signing-policy.md)
 
-The initial 0.1.0 binaries are **not Authenticode-signed**. Windows may display an
-unknown-publisher warning. Check the official repository, GitHub attestations and
-checksums; do not disable Windows security protections. A future signed release
-will use a new version, never replace an existing immutable release.
-Linux source is retained for development; this release supports Windows 11 x64 only.
+The 0.1.0 binaries (`v0.1.0-r3`) are **not Authenticode-signed** (Windows) or
+GPG-signed (Linux `.deb`). Windows may display an unknown-publisher warning. Check
+the official repository, GitHub attestations and checksums; do not disable Windows
+security protections. A future signed release will use version `0.1.1` or later,
+never replace an existing immutable release (`v0.1.0-r2` remains preserved as the
+earlier Windows-only 0.1.0 distribution). Official `v0.1.0-r3` binaries support
+both Windows 11 x64 and Linux (Ubuntu 24.04 / 26.04 LTS x64).
 
 Pinboard is a translucent desktop sticky-note application for Windows and Linux,
 built with Tauri, Rust, Svelte, TypeScript and CodeMirror. Windows 11 adds a frosted
@@ -155,10 +157,12 @@ Give each test instance its own data directory. Use `--settings` to open Setting
 at startup. Data without a language preference defaults to Korean. Untouched
 welcome notes follow the selected language; edited notes are preserved.
 
-The release script does not change an installed or running application. It emits
-an installer, portable ZIP, SPDX source-dependency inventory, manifest and checksums.
-The GitHub release workflow builds the reviewed tag, verifies the exact installer
-on a disposable runner, issues provenance and creates a draft. See
+The release script does not change an installed or running application. On Windows
+it emits an installer, portable ZIP, SPDX source-dependency inventory, manifest
+and checksums. The GitHub release workflows (`.github/workflows/release.yml` for
+Windows and `.github/workflows/release-linux.yml` for Linux) build the reviewed
+tag, verify the exact installer and Debian package on disposable runners, issue
+provenance attestations and compose the draft release. See
 [the release process](releasing.md).
 
 See [installer/README.md](../installer/README.md) for installation, removal, branding
@@ -188,7 +192,8 @@ untouched. It asks the user to close the installed application when necessary.
 
 ## Data and synchronization
 
-The default Windows data directory is `%APPDATA%\dev.pinboard.notes`.
+The default Windows data directory is `%APPDATA%\dev.pinboard.notes`, and on Linux
+it is `$XDG_DATA_HOME/dev.pinboard.notes` (default `~/.local/share/dev.pinboard.notes`).
 
 | File | Meaning |
 | --- | --- |
@@ -204,20 +209,31 @@ retained. See [cloud folder setup](google-drive-setup.md),
 [transfer behavior](transfer-2026-10-21.md) and
 [AI collaboration](ai-collaboration.md) for detailed contracts.
 
-## Linux (Ubuntu 26.04)
+<a id="linux-ubuntu-2604"></a>
+## Linux (Ubuntu 24.04 / 26.04 LTS)
 
-Build scripts, Debian packaging, desktop behavior and verification boundaries are
-documented in [docs/linux-ubuntu-26.04.md](linux-ubuntu-26.04.md).
+Official `v0.1.0-r3` Linux packages ship as `Pinboard_0.1.0_amd64.deb` (built on
+Ubuntu 24.04 LTS with glibc `>= 2.39` and `t64` library dependencies compatible
+with Ubuntu 24.04 and 26.04 LTS). Build scripts, Debian packaging, desktop behavior
+and verification boundaries are documented in
+[docs/linux-ubuntu-26.04.md](linux-ubuntu-26.04.md).
+
+```bash
+sudo apt install ./Pinboard_0.1.0_amd64.deb
+```
+
+For building from source on Ubuntu:
 
 ```bash
 sudo apt install libwebkit2gtk-4.1-dev build-essential libssl-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev pkg-config
 ```
 
-GNOME Wayland restricts application-controlled positioning and stacking. Use
-`GDK_BACKEND=x11 pinboard` through XWayland for position restoration and Desktop
-pinning. Linux supports transparency without Windows blur. This distribution's
-cloud-folder instructions and observed provider checks concern Google Drive for
-Desktop on Windows.
+The Linux entry point prefers X11/XWayland when `DISPLAY` is available and
+`GDK_BACKEND` is unset, so window positioning, stacking, and Desktop pinning work
+without manual flags; GNOME Wayland native windows (`GDK_BACKEND=wayland`) ignore
+client positioning and stacking. Frameless Linux windows provide 8-direction resize
+handles and support transparency without Windows blur. Cloud-folder instructions
+and observed provider checks currently concern Google Drive for Desktop on Windows.
 
 ## Security
 
@@ -240,7 +256,9 @@ Pinboard is released under the [MIT License](../LICENSE).
 
 Copyright and license notices are retained in
 [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt), rather than listed in About.
-The installer includes them; the portable application writes its embedded copy
-to the data directory. Preserve these notices even for free distribution.
-`npm run build` regenerates them from installed dependencies and lockfiles.
-See [licenses/README.md](../licenses/README.md) for upstream sources and supplements.
+The Windows installer and Linux Debian package (`/usr/lib/Pinboard/THIRD-PARTY-NOTICES.txt`)
+include them; the portable application writes its embedded copy to the data
+directory. Preserve these notices even for free distribution. `npm run build`
+regenerates deterministic cross-platform notices from both Windows and Linux
+lockfiles. See [licenses/README.md](../licenses/README.md) for upstream sources
+and supplements.

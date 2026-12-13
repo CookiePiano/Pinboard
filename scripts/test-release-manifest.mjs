@@ -62,22 +62,29 @@ try {
   setVersion("0.1.0");
   git("init"); git("add", "."); git("commit", "-m", "Synthetic release inputs");
   assert.notEqual(official("v0.1.0-r2").status, 0, "A missing tag must fail");
-  git("tag", "v0.1.0"); git("tag", "-a", "v0.1.0-r2", "-m", "Correction");
-  for (const tag of ["v0.1.0", "v0.1.0-r2"]) {
+  assert.notEqual(official("v0.1.0-r3").status, 0, "A missing r3 tag must fail");
+  git("tag", "v0.1.0");
+  git("tag", "-a", "v0.1.0-r2", "-m", "Correction");
+  git("tag", "-a", "v0.1.0-r3", "-m", "Unified release");
+  for (const tag of ["v0.1.0", "v0.1.0-r2", "v0.1.0-r3"]) {
     const result = official(tag);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(JSON.parse(fs.readFileSync(path.join(root, "release-manifest.json"))).sourceGit.tag, tag);
   }
-  git("tag", "v0.1.0-r3");
-  assert.notEqual(official("v0.1.0-r3").status, 0, "Unapproved revision must fail");
+  git("tag", "v0.1.0-r4");
+  assert.notEqual(official("v0.1.0-r4").status, 0, "Unapproved revision must fail");
   fs.appendFileSync(path.join(fixture, "README.md"), "changed\n");
   assert.notEqual(official("v0.1.0-r2").status, 0, "Dirty source must fail");
+  assert.notEqual(official("v0.1.0-r3").status, 0, "Dirty source must fail");
   git("add", "."); git("commit", "-m", "Different source");
   assert.notEqual(official("v0.1.0-r2").status, 0, "Tag pointing to another commit must fail");
+  assert.notEqual(official("v0.1.0-r3").status, 0, "Tag pointing to another commit must fail");
   setVersion("0.1.1"); git("add", "."); git("commit", "-m", "Different app version");
   git("tag", "-f", "v0.1.0-r2");
+  git("tag", "-f", "v0.1.0-r3");
   assert.notEqual(official("v0.1.0-r2").status, 0, "Correction exception must not apply to another app version");
-  console.log("Official tags: initial and r2 accepted; missing, unapproved, dirty, mismatched commit and different version rejected.");
+  assert.notEqual(official("v0.1.0-r3").status, 0, "Correction exception must not apply to another app version");
+  console.log("Official tags: initial, r2 and r3 accepted; missing, unapproved, dirty, mismatched commit and different version rejected.");
 } finally {
   assert.ok(path.resolve(root).startsWith(path.resolve(os.tmpdir()) + path.sep + "pinboard-manifest-"));
   fs.rmSync(root, { recursive: true, force: true });

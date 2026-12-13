@@ -82,7 +82,7 @@ if (action === "write") {
   const tag = process.env.PINBOARD_RELEASE_TAG || command("git", ["describe", "--tags", "--exact-match", "HEAD"]);
   const dirty = command("git", ["status", "--porcelain", "--untracked-files=normal"]) !== "";
   if (process.env.PINBOARD_RELEASE_TAG) {
-    const allowed = tag === `v${releaseVersion}` || (releaseVersion === "0.1.0" && tag === "v0.1.0-r2");
+    const allowed = tag === `v${releaseVersion}` || (releaseVersion === "0.1.0" && (tag === "v0.1.0-r2" || tag === "v0.1.0-r3"));
     if (!allowed || !commit || dirty || command("git", ["rev-parse", `refs/tags/${tag}^{commit}`]) !== commit) {
       throw new Error("Official releases require a clean commit matching an approved release tag");
     }
