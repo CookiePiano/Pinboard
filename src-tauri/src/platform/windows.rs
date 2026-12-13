@@ -300,6 +300,10 @@ pub fn on_blur(window: &WebviewWindow, mode: PinMode) {
     }
 }
 
+pub fn supports_window_position(_window: &WebviewWindow) -> bool {
+    true
+}
+
 pub fn forget(window: &WebviewWindow) {
     if let Some(h) = hwnd(window) {
         if let Some(drags) = DRAGS.lock().unwrap().as_mut() { drags.remove(&(h.0 as isize)); }

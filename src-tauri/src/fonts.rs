@@ -86,7 +86,7 @@ pub fn installed_with_refresh(language: Lang, force: bool) -> Result<Vec<FontFam
 fn scan_installed(language: Lang) -> Result<Vec<FontFamily>, String> {
     let mut fonts = scan(language)?;
     fonts.retain(|font| !font.family.is_empty() && !font.family.starts_with('@'));
-    fonts.sort_by_cached_key(|font| font.family.to_lowercase());
+    fonts.sort_by_cached_key(|font| (font.family.to_lowercase(), font.label == font.family));
     fonts.dedup_by(|a, b| a.family.eq_ignore_ascii_case(&b.family));
     fonts.sort_by_cached_key(|font| font.label.to_lowercase());
     if fonts.is_empty() {
@@ -159,10 +159,106 @@ fn scan(language: Lang) -> Result<Vec<FontFamily>, String> {
     }
 }
 
+#[cfg(any(target_os = "linux", test))]
+fn split_fc_values(raw: &str) -> Vec<String> {
+    let mut values = Vec::new();
+    let mut current = String::new();
+    let mut escaped = false;
+    for ch in raw.chars() {
+        if escaped {
+            current.push(ch);
+            escaped = false;
+        } else if ch == '\\' {
+            escaped = true;
+        } else if ch == ',' {
+            values.push(std::mem::take(&mut current));
+        } else {
+            current.push(ch);
+        }
+    }
+    if escaped {
+        current.push('\\');
+    }
+    values.push(current);
+    values
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn sanitize_fc_name(raw: &str) -> String {
+    raw.chars().filter(|ch| !ch.is_control()).collect::<String>().trim().to_owned()
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn fc_lang_matches(tag: &str, prefix: &str) -> bool {
+    let tag = tag.trim();
+    tag.eq_ignore_ascii_case(prefix)
+        || (tag.len() > prefix.len()
+            && tag.get(..prefix.len()).is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+            && matches!(tag.as_bytes()[prefix.len()], b'-' | b'_'))
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn fc_lang_prefixes(language: Lang) -> &'static [&'static str] {
+    match language {
+        Lang::Ko => &["ko"],
+        Lang::En => &["en"],
+        Lang::Zh => &["zh-cn", "zh-hans", "zh"],
+        Lang::Ja => &["ja"],
+        Lang::Fr => &["fr"],
+        Lang::Es => &["es"],
+    }
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn parse_fc_list(output: &str, language: Lang) -> Vec<FontFamily> {
+    let prefixes = fc_lang_prefixes(language);
+    let mut fonts = Vec::new();
+    for line in output.lines() {
+        let (families_raw, langs_raw) = line.split_once('\t').unwrap_or((line, ""));
+        let names = split_fc_values(families_raw);
+        let langs: Vec<&str> = if langs_raw.is_empty() {
+            Vec::new()
+        } else {
+            langs_raw.split(',').map(str::trim).collect()
+        };
+        let entries: Vec<(String, &str)> = names
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, raw)| {
+                let name = sanitize_fc_name(&raw);
+                if name.is_empty() || name.starts_with('@') {
+                    None
+                } else {
+                    Some((name, langs.get(index).copied().unwrap_or("")))
+                }
+            })
+            .collect();
+        let Some(family) = entries
+            .iter()
+            .find(|(_, lang)| fc_lang_matches(lang, "en"))
+            .or_else(|| entries.first())
+            .map(|(name, _)| name.clone())
+        else {
+            continue;
+        };
+        let label = prefixes
+            .iter()
+            .find_map(|prefix| {
+                entries
+                    .iter()
+                    .find(|(_, lang)| fc_lang_matches(lang, prefix))
+                    .map(|(name, _)| name.clone())
+            })
+            .unwrap_or_else(|| family.clone());
+        fonts.push(FontFamily { family, label });
+    }
+    fonts
+}
+
 #[cfg(target_os = "linux")]
-fn scan(_language: Lang) -> Result<Vec<FontFamily>, String> {
+fn scan(language: Lang) -> Result<Vec<FontFamily>, String> {
     let output = std::process::Command::new("fc-list")
-        .args(["--format", "%{family[0]}\n"])
+        .args(["--format", "%{family}\t%{familylang}\n"])
         .output()
         .map_err(|e| format!("fc-list: {e}"))?;
     if !output.status.success() {
@@ -171,15 +267,7 @@ fn scan(_language: Lang) -> Result<Vec<FontFamily>, String> {
             "Could not read installed fonts. Check fontconfig."; "无法读取已安装的字体。请检查 fontconfig。", "インストール済みフォントを読み込めませんでした。fontconfig を確認してください。"; "Impossible de lire les polices installées. Vérifiez fontconfig.", "No se pudieron leer las fuentes instaladas. Revisa fontconfig."
         ));
     }
-    Ok(String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .map(|name| FontFamily {
-            family: name.to_owned(),
-            label: name.to_owned(),
-        })
-        .collect())
+    Ok(parse_fc_list(&String::from_utf8_lossy(&output.stdout), language))
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
@@ -223,6 +311,30 @@ mod tests {
         }
         .validate()
         .is_ok());
+    }
+
+    #[test]
+    fn fc_list_parser_sanitizes_unescapes_and_selects_localized_labels() {
+        let sample = "\
+            Noto Sans CJK KR,Noto Sans CJK KR Medium\ten,en\n\
+            Malgun Gothic,맑은 고딕\ten,ko\n\
+            Foo\\, Bar\ten\n\
+            Bad\u{0007}Font\u{001b}\ten\n\
+            Source Han Sans,思源黑体,思源黑體\ten,zh-cn,zh-tw\n\
+            @VerticalOnly\ten\n\
+        ";
+        let ko = parse_fc_list(sample, Lang::Ko);
+        assert_eq!(ko.len(), 5);
+        assert_eq!((ko[0].family.as_str(), ko[0].label.as_str()), ("Noto Sans CJK KR", "Noto Sans CJK KR"));
+        assert_eq!((ko[1].family.as_str(), ko[1].label.as_str()), ("Malgun Gothic", "맑은 고딕"));
+        assert_eq!((ko[2].family.as_str(), ko[2].label.as_str()), ("Foo, Bar", "Foo, Bar"));
+        assert_eq!((ko[3].family.as_str(), ko[3].label.as_str()), ("BadFont", "BadFont"));
+        assert_eq!((ko[4].family.as_str(), ko[4].label.as_str()), ("Source Han Sans", "Source Han Sans"));
+
+        let zh = parse_fc_list(sample, Lang::Zh);
+        assert_eq!((zh[4].family.as_str(), zh[4].label.as_str()), ("Source Han Sans", "思源黑体"));
+        let en = parse_fc_list(sample, Lang::En);
+        assert_eq!((en[1].family.as_str(), en[1].label.as_str()), ("Malgun Gothic", "Malgun Gothic"));
     }
 
     #[cfg(windows)]

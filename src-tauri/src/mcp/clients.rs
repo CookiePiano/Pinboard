@@ -38,6 +38,15 @@ pub struct ClientStatus {
 const NAME: &str = "pinboard";
 const BACKUP_SUFFIX: &str = "pinboard.bak";
 
+#[cfg(any(not(windows), test))]
+fn claude_desktop_linux_path(xdg_config_home: Option<&std::ffi::OsStr>, home: Option<&Path>) -> Option<PathBuf> {
+    let config_root = xdg_config_home
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| home.map(|h| h.join(".config")))?;
+    Some(config_root.join("Claude").join("claude_desktop_config.json"))
+}
+
 fn home() -> Option<PathBuf> {
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
 }
@@ -69,7 +78,10 @@ pub fn config_paths(client: Client) -> Vec<PathBuf> {
                 }
             }
             #[cfg(not(windows))]
-            paths.extend(home().map(|h| h.join(".config").join("Claude").join("claude_desktop_config.json")));
+            paths.extend(claude_desktop_linux_path(
+                std::env::var_os("XDG_CONFIG_HOME").as_deref(),
+                home().as_deref(),
+            ));
         }
     }
     if client == Client::Claude { paths.extend(config_paths(Client::ClaudeCli)); }
@@ -314,5 +326,23 @@ mod tests {
             assert_eq!(serde_json::from_str::<Client>(&format!("\"{id}\"")).unwrap(), client);
             assert_eq!(serde_json::to_string(&client).unwrap(), format!("\"{id}\""));
         }
+    }
+
+    #[test]
+    fn claude_desktop_linux_path_prefers_non_empty_xdg_config_home() {
+        let home = Path::new("/home/tester");
+        assert_eq!(
+            claude_desktop_linux_path(Some(std::ffi::OsStr::new("/custom/cfg")), Some(home)),
+            Some(PathBuf::from("/custom/cfg/Claude/claude_desktop_config.json"))
+        );
+        assert_eq!(
+            claude_desktop_linux_path(Some(std::ffi::OsStr::new("")), Some(home)),
+            Some(PathBuf::from("/home/tester/.config/Claude/claude_desktop_config.json"))
+        );
+        assert_eq!(
+            claude_desktop_linux_path(None, Some(home)),
+            Some(PathBuf::from("/home/tester/.config/Claude/claude_desktop_config.json"))
+        );
+        assert_eq!(claude_desktop_linux_path(None, None), None);
     }
 }

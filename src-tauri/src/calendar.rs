@@ -23,6 +23,8 @@ pub fn set_calendar_pin(app: AppHandle, mode: PinMode) {
 
 #[tauri::command]
 pub async fn open_calendar(app: AppHandle) -> Result<(), String> {
+    static OPEN_CALENDAR: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _opening = OPEN_CALENDAR.lock().unwrap();
     if let Some(window) = app.get_webview_window(LABEL) {
         window.unminimize().map_err(|e| e.to_string())?;
         window.show().map_err(|e| e.to_string())?;
@@ -65,7 +67,7 @@ fn in_day(note: &Note, start: i64, end: i64) -> bool {
 
 fn validate_day(start: i64, end: i64) -> Result<(), String> {
     if end <= start || end.saturating_sub(start) > 26 * 60 * 60 * 1000 {
-        Err(tr!("올바른 날짜를 선택하세요.", "Choose a valid date."; "请选择有效日期。", "有効な日付を選んでください。"; "Choisissez une date valide.", "Elige una fecha válida.").into())
+        Err(tr!("올바른 날짜를 선택하세요.", "Choose a valid date."; "请选择有效日期。", "有効な日付を選んでください。"; "Choisissez une date valide.", "Elige una fecha válida."))
     } else { Ok(()) }
 }
 

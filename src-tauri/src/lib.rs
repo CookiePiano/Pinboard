@@ -57,6 +57,27 @@ pub fn save_settings_file(state: &AppState) -> std::io::Result<()> {
     write_json(&state.data_dir.join("settings.json"), &*state.settings.lock().unwrap())
 }
 
+#[cfg(unix)]
+static SHUTDOWN_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+#[cfg(unix)]
+extern "C" fn handle_shutdown_signal(_sig: i32) {
+    SHUTDOWN_REQUESTED.store(true, Ordering::Relaxed);
+}
+
+#[cfg(unix)]
+fn install_shutdown_signals() {
+    const SIGINT: i32 = 2;
+    const SIGTERM: i32 = 15;
+    extern "C" {
+        fn signal(sig: i32, handler: extern "C" fn(i32)) -> usize;
+    }
+    unsafe {
+        signal(SIGINT, handle_shutdown_signal);
+        signal(SIGTERM, handle_shutdown_signal);
+    }
+}
+
 fn save_local(state: &AppState) {
     if state.local_dirty.swap(false, Ordering::SeqCst) {
         let local = state.local.lock().unwrap();
@@ -93,41 +114,9 @@ pub fn new_note(app: &AppHandle, near: Option<&str>) -> tauri::Result<Note> {
 }
 
 fn data_dir(app: &AppHandle) -> PathBuf {
-    match std::env::var_os("PINBOARD_DATA_DIR") {
+    match std::env::var_os("PINBOARD_DATA_DIR").filter(|dir| !dir.is_empty()) {
         Some(dir) => PathBuf::from(dir),
         None => app.path().app_data_dir().expect("app data dir"),
-    }
-}
-
-#[cfg(test)]
-mod persistence_tests {
-    use super::*;
-
-    #[test]
-    fn failed_window_state_save_remains_dirty_and_retries_without_another_edit() {
-        let dir = tempfile::tempdir().unwrap();
-        let state = test_support::app_state(dir.path());
-        let path = dir.path().join("local-state.json");
-        std::fs::create_dir(&path).unwrap();
-        state.local.lock().unwrap().welcomed = true;
-        state.local_dirty.store(true, Ordering::SeqCst);
-        save_local(&state);
-        assert!(state.local_dirty.load(Ordering::SeqCst));
-        assert!(path.is_dir());
-        std::fs::remove_dir(&path).unwrap();
-        save_local(&state);
-        assert!(!state.local_dirty.load(Ordering::SeqCst));
-        assert!(read_json::<LocalState>(&path).unwrap().welcomed);
-    }
-
-    #[test]
-    fn clean_window_state_does_not_rewrite_the_file() {
-        let dir = tempfile::tempdir().unwrap();
-        let state = test_support::app_state(dir.path());
-        let path = dir.path().join("local-state.json");
-        std::fs::write(&path, b"leave unchanged until dirty").unwrap();
-        save_local(&state);
-        assert_eq!(std::fs::read(&path).unwrap(), b"leave unchanged until dirty");
     }
 }
 
@@ -257,12 +246,23 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+fn log_file_target_kind(data_dir_override: Option<&std::ffi::OsStr>) -> tauri_plugin_log::TargetKind {
+    match data_dir_override.filter(|dir| !dir.is_empty()) {
+        Some(dir) => tauri_plugin_log::TargetKind::Folder {
+            path: PathBuf::from(dir).join("logs"),
+            file_name: None,
+        },
+        None => tauri_plugin_log::TargetKind::LogDir { file_name: None },
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     if mcp::run_if_requested() {
         return;
     }
-    let isolated = std::env::var_os("PINBOARD_DATA_DIR").is_some();
+    let data_dir_override = std::env::var_os("PINBOARD_DATA_DIR");
+    let isolated = data_dir_override.as_deref().is_some_and(|dir| !dir.is_empty());
     let mut builder = tauri::Builder::default();
     if !isolated {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
@@ -279,6 +279,12 @@ pub fn run() {
     let app = builder
         .plugin(
             tauri_plugin_log::Builder::new()
+                .clear_targets()
+                .target(tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout))
+                .target(tauri_plugin_log::Target::new(log_file_target_kind(
+                    data_dir_override.as_deref(),
+                )))
+                .max_file_size(512 * 1024)
                 .level(log::LevelFilter::Info)
                 .build(),
         )
@@ -366,6 +372,8 @@ pub fn run() {
             };
             app.manage(state);
 
+            #[cfg(unix)]
+            install_shutdown_signals();
             platform::init(&handle);
             setup_tray(&handle)?;
             // Shortcut registration dispatches to the UI thread, so run it off-thread.
@@ -416,9 +424,20 @@ pub fn run() {
             mcp::start(&handle);
 
             let saver = handle.clone();
-            std::thread::spawn(move || loop {
-                std::thread::sleep(Duration::from_secs(1));
-                save_local(&saver.state::<AppState>());
+            std::thread::spawn(move || {
+                let mut ticks: u8 = 0;
+                loop {
+                    std::thread::sleep(Duration::from_millis(200));
+                    #[cfg(unix)]
+                    if SHUTDOWN_REQUESTED.swap(false, Ordering::SeqCst) {
+                        saver.exit(0);
+                        return;
+                    }
+                    ticks = (ticks + 1) % 5;
+                    if ticks == 0 {
+                        save_local(&saver.state::<AppState>());
+                    }
+                }
             });
             Ok(())
         })
@@ -438,4 +457,55 @@ pub fn run() {
         }
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod persistence_tests {
+    use super::*;
+
+    #[test]
+    fn failed_window_state_save_remains_dirty_and_retries_without_another_edit() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = test_support::app_state(dir.path());
+        let path = dir.path().join("local-state.json");
+        std::fs::create_dir(&path).unwrap();
+        state.local.lock().unwrap().welcomed = true;
+        state.local_dirty.store(true, Ordering::SeqCst);
+        save_local(&state);
+        assert!(state.local_dirty.load(Ordering::SeqCst));
+        assert!(path.is_dir());
+        std::fs::remove_dir(&path).unwrap();
+        save_local(&state);
+        assert!(!state.local_dirty.load(Ordering::SeqCst));
+        assert!(read_json::<LocalState>(&path).unwrap().welcomed);
+    }
+
+    #[test]
+    fn clean_window_state_does_not_rewrite_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = test_support::app_state(dir.path());
+        let path = dir.path().join("local-state.json");
+        std::fs::write(&path, b"leave unchanged until dirty").unwrap();
+        save_local(&state);
+        assert_eq!(std::fs::read(&path).unwrap(), b"leave unchanged until dirty");
+    }
+
+    #[test]
+    fn log_target_isolates_logs_under_pinboard_data_dir_when_set() {
+        assert!(matches!(
+            log_file_target_kind(None),
+            tauri_plugin_log::TargetKind::LogDir { file_name: None }
+        ));
+        assert!(matches!(
+            log_file_target_kind(Some(std::ffi::OsStr::new(""))),
+            tauri_plugin_log::TargetKind::LogDir { file_name: None }
+        ));
+        match log_file_target_kind(Some(std::ffi::OsStr::new("/tmp/pinboard-test"))) {
+            tauri_plugin_log::TargetKind::Folder { path, file_name } => {
+                assert_eq!(path, PathBuf::from("/tmp/pinboard-test").join("logs"));
+                assert_eq!(file_name, None);
+            }
+            _ => panic!("expected Folder target"),
+        }
+    }
 }

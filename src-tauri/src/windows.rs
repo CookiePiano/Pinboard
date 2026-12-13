@@ -3,6 +3,7 @@
 use crate::model::{Note, PinMode};
 use crate::{platform, AppState};
 use std::sync::atomic::Ordering;
+#[cfg(windows)]
 use tauri::window::{Effect, EffectsBuilder};
 use tauri::{AppHandle, Emitter, LogicalPosition, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
@@ -13,16 +14,20 @@ pub fn note_label(id: &str) -> String {
     format!("note-{id}")
 }
 
+#[cfg(windows)]
 fn glass() -> tauri::utils::config::WindowEffectsConfig {
     EffectsBuilder::new().effect(Effect::Acrylic).build()
 }
 
 /// Notes at or below this opacity drop the blur so desktop icons show through clearly.
 /// Keep in sync with `BLUR_MIN` in `src/lib/tints.ts`.
+#[cfg(windows)]
 const BLUR_MIN: f32 = 0.3;
 
+#[cfg(windows)]
 static BLURRED: std::sync::Mutex<Option<std::collections::HashMap<String, bool>>> = std::sync::Mutex::new(None);
 
+#[cfg(any(windows, test))]
 fn update_glass<E>(cache: &mut std::collections::HashMap<String, bool>, label: &str, blur: bool, apply: impl FnOnce() -> Result<(), E>) -> Result<(), E> {
     if cache.get(label) == Some(&blur) { return Ok(()); }
     apply()?;
@@ -30,11 +35,16 @@ fn update_glass<E>(cache: &mut std::collections::HashMap<String, bool>, label: &
     Ok(())
 }
 
+#[cfg(windows)]
 fn forget_glass(label: &str) {
     if let Some(cache) = BLURRED.lock().unwrap().as_mut() { cache.remove(label); }
 }
 
+#[cfg(not(windows))]
+fn forget_glass(_label: &str) {}
+
 /// Turns the acrylic backdrop on or off for a note's opacity, only when it changes.
+#[cfg(windows)]
 pub fn apply_glass(window: &WebviewWindow, opacity: f32) {
     let blur = opacity > BLUR_MIN;
     let mut map = BLURRED.lock().unwrap();
@@ -43,6 +53,9 @@ pub fn apply_glass(window: &WebviewWindow, opacity: f32) {
         log::warn!("cannot apply note backdrop: {error}");
     }
 }
+
+#[cfg(not(windows))]
+pub fn apply_glass(_window: &WebviewWindow, _opacity: f32) {}
 
 /// Shows the window for a note, creating it if needed.
 pub fn open_note(app: &AppHandle, note: &Note, focus: bool) -> tauri::Result<WebviewWindow> {
@@ -68,10 +81,7 @@ fn open_note_data(app: &AppHandle, id: &str, opacity: f32, focus: bool) -> tauri
         return Ok(w);
     }
 
-    let (x, y) = match (ws.x, ws.y) {
-        (Some(x), Some(y)) if on_screen(app, x, y) => (x, y),
-        _ => default_position(app, ws.width),
-    };
+    let (x, y) = initial_position(app, (ws.x, ws.y), ws.width);
     let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::default())
         .on_navigation(crate::validation::navigation_allowed)
         .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
@@ -103,6 +113,11 @@ fn open_note_data(app: &AppHandle, id: &str, opacity: f32, focus: bool) -> tauri
     Ok(window)
 }
 
+fn should_record_position(supports_position: bool, visible: bool, logical_x: f64) -> bool {
+    // Minimized windows report far off-screen coordinates; Wayland and unmapped windows report (0, 0).
+    supports_position && visible && logical_x > -10000.0
+}
+
 /// Records moves and resizes, and turns close into hide so the note stays in the tray.
 fn track(window: &WebviewWindow, id: String) {
     let w = window.clone();
@@ -126,11 +141,12 @@ fn track(window: &WebviewWindow, id: String) {
         match event {
             WindowEvent::Moved(pos) => {
                 let p = pos.to_logical::<f64>(scale);
-                // Minimized windows report a far off-screen position.
-                if p.x > -10000.0 {
-                    ws.x = Some(p.x);
-                    ws.y = Some(p.y);
+                let visible = w.is_visible().unwrap_or(true);
+                if !visible || p.x <= -10000.0 || !should_record_position(platform::supports_window_position(&w), visible, p.x) {
+                    return;
                 }
+                ws.x = Some(p.x);
+                ws.y = Some(p.y);
             }
             WindowEvent::Resized(size) => {
                 if size.width > 0 && size.height > 0 {
@@ -147,69 +163,104 @@ fn track(window: &WebviewWindow, id: String) {
     });
 }
 
-#[cfg(test)]
-mod glass_tests {
-    use super::update_glass;
-    use std::{cell::Cell, collections::HashMap};
-
-    #[test]
-    fn failed_effect_is_retried_without_discarding_the_last_success() {
-        let mut cache = HashMap::new();
-        assert!(update_glass(&mut cache, "note-a", true, || Err("unavailable")).is_err());
-        assert!(!cache.contains_key("note-a"));
-        update_glass(&mut cache, "note-a", true, || Ok::<_, &str>(())).unwrap();
-        assert!(update_glass(&mut cache, "note-a", false, || Err("unavailable")).is_err());
-        assert_eq!(cache.get("note-a"), Some(&true));
-        update_glass(&mut cache, "note-a", false, || Ok::<_, &str>(())).unwrap();
-        assert_eq!(cache.get("note-a"), Some(&false));
+fn logical_monitor_rect(monitor: &tauri::Monitor) -> Option<(f64, f64, f64, f64)> {
+    let scale = monitor.scale_factor();
+    if !scale.is_finite() || scale <= 0.0 {
+        return None;
     }
-
-    #[test]
-    fn unchanged_effect_is_skipped_until_the_window_is_recreated() {
-        let mut cache = HashMap::new();
-        let calls = Cell::new(0);
-        let apply = || { calls.set(calls.get() + 1); Ok::<_, ()>(()) };
-        update_glass(&mut cache, "note-a", true, apply).unwrap();
-        update_glass(&mut cache, "note-a", true, apply).unwrap();
-        assert_eq!(calls.get(), 1);
-        cache.remove("note-a");
-        update_glass(&mut cache, "note-a", true, apply).unwrap();
-        assert_eq!(calls.get(), 2);
-        update_glass(&mut cache, "note-b", true, apply).unwrap();
-        assert_eq!(calls.get(), 3);
+    let area = monitor.work_area();
+    if area.size.width > 0 && area.size.height > 0 {
+        let pos = area.position.to_logical::<f64>(scale);
+        let dim = area.size.to_logical::<f64>(scale);
+        return Some((pos.x, pos.y, dim.width, dim.height));
     }
+    let size = monitor.size();
+    if size.width == 0 || size.height == 0 {
+        return None;
+    }
+    let pos = monitor.position().to_logical::<f64>(scale);
+    let dim = size.to_logical::<f64>(scale);
+    Some((pos.x, pos.y, dim.width, dim.height))
 }
 
-fn on_screen(app: &AppHandle, x: f64, y: f64) -> bool {
-    app.available_monitors().unwrap_or_default().iter().any(|m| {
-        let s = m.scale_factor();
-        let p = m.position().to_logical::<f64>(s);
-        let z = m.size().to_logical::<f64>(s);
-        x + 40.0 >= p.x && x + 40.0 <= p.x + z.width && y + 20.0 >= p.y && y + 20.0 <= p.y + z.height
-    })
+fn rect_contains_anchor(rect: (f64, f64, f64, f64), x: f64, y: f64) -> bool {
+    let (rx, ry, rw, rh) = rect;
+    rw > 0.0 && rh > 0.0 && x + 40.0 >= rx && x + 40.0 <= rx + rw && y + 20.0 >= ry && y + 20.0 <= ry + rh
 }
 
-/// New notes line up from the top-right corner of the primary monitor, each one cascaded.
-fn default_position(app: &AppHandle, width: f64) -> (f64, f64) {
-    let open = app.webview_windows().keys().filter(|l| l.starts_with("note-")).count() as f64;
-    let step = (open % 8.0) * CASCADE;
-    match app.primary_monitor().ok().flatten() {
-        Some(m) => {
-            let s = m.scale_factor();
-            let p = m.position().to_logical::<f64>(s);
-            let z = m.size().to_logical::<f64>(s);
-            (p.x + z.width - width - 56.0 - step, p.y + 72.0 + step)
+fn resolve_note_position(
+    saved: (Option<f64>, Option<f64>),
+    monitors: &[(f64, f64, f64, f64)],
+    primary: Option<(f64, f64, f64, f64)>,
+    width: f64,
+    open_notes: usize,
+) -> (f64, f64) {
+    let active: Vec<_> = monitors.iter().copied().filter(|&(_, _, w, h)| w > 0.0 && h > 0.0).collect();
+    if let (Some(x), Some(y)) = saved {
+        if active.is_empty() || active.iter().any(|&rect| rect_contains_anchor(rect, x, y)) {
+            return (x, y);
         }
+    }
+    let step = (open_notes % 8) as f64 * CASCADE;
+    match primary.filter(|&(_, _, w, h)| w > 0.0 && h > 0.0).or_else(|| active.first().copied()) {
+        Some((px, py, pw, _)) => ((px + pw - width - 56.0 - step).max(px), py + 72.0 + step),
         None => (120.0 + step, 120.0 + step),
     }
+}
+
+fn clamp_cascade_position(
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    work_area: Option<(f64, f64, f64, f64)>,
+) -> (f64, f64) {
+    let Some((rx, ry, rw, rh)) = work_area.filter(|&(_, _, w, h)| w > 0.0 && h > 0.0) else {
+        return (x, y);
+    };
+    let max_x = (rx + rw - width).max(rx);
+    let max_y = (ry + rh - height).max(ry);
+    (x.clamp(rx, max_x), y.clamp(ry, max_y))
+}
+
+fn initial_position(app: &AppHandle, saved: (Option<f64>, Option<f64>), width: f64) -> (f64, f64) {
+    let monitors: Vec<_> = app
+        .available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(logical_monitor_rect)
+        .collect();
+    let primary = app
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .as_ref()
+        .and_then(logical_monitor_rect);
+    let open = app.webview_windows().keys().filter(|l| l.starts_with("note-")).count();
+    resolve_note_position(saved, &monitors, primary, width, open)
 }
 
 /// Places a note just below and to the right of another one.
 pub fn position_near(app: &AppHandle, near: &str) -> Option<LogicalPosition<f64>> {
     let w = app.get_webview_window(&note_label(near))?;
+    if !platform::supports_window_position(&w) {
+        return None;
+    }
     let scale = w.scale_factor().ok()?;
     let p = w.outer_position().ok()?.to_logical::<f64>(scale);
-    Some(LogicalPosition::new(p.x + CASCADE, p.y + CASCADE))
+    let (width, height) = w
+        .inner_size()
+        .ok()
+        .map(|s| s.to_logical::<f64>(scale))
+        .map_or((280.0, 260.0), |s| (s.width, s.height));
+    let area = w
+        .current_monitor()
+        .ok()
+        .flatten()
+        .as_ref()
+        .and_then(logical_monitor_rect);
+    let (x, y) = clamp_cascade_position(p.x + CASCADE, p.y + CASCADE, width, height, area);
+    Some(LogicalPosition::new(x, y))
 }
 
 pub fn set_pin(app: &AppHandle, id: &str, mode: PinMode) {
@@ -315,7 +366,7 @@ pub fn open_settings(app: &AppHandle) -> tauri::Result<()> {
         w.show()?;
         return w.set_focus();
     }
-    let window = WebviewWindowBuilder::new(app, SETTINGS_LABEL, WebviewUrl::default())
+    let builder = WebviewWindowBuilder::new(app, SETTINGS_LABEL, WebviewUrl::default())
         .on_navigation(crate::validation::navigation_allowed)
         .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
         .title(tr!("Pinboard 설정", "Pinboard Settings"; "Pinboard 设置", "Pinboard 設定"; "Paramètres de Pinboard", "Configuración de Pinboard"))
@@ -326,9 +377,13 @@ pub fn open_settings(app: &AppHandle) -> tauri::Result<()> {
         .transparent(true)
         .shadow(true)
         .resizable(true)
-        .visible(false)
-        .effects(glass())
-        .build()?;
+        .maximizable(false)
+        .visible(false);
+    #[cfg(windows)]
+    let builder = builder.effects(glass());
+    #[cfg(target_os = "linux")]
+    let builder = builder.enable_clipboard_access();
+    let window = builder.build()?;
     platform::prepare_window(&window, false);
     let app = app.clone();
     let settings_window = window.clone();
@@ -343,4 +398,70 @@ pub fn open_settings(app: &AppHandle) -> tauri::Result<()> {
         }
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod glass_tests {
+    use super::{clamp_cascade_position, resolve_note_position, should_record_position, update_glass};
+    use std::{cell::Cell, collections::HashMap};
+
+    #[test]
+    fn skips_wayland_hidden_and_minimized_move_events() {
+        assert!(should_record_position(true, true, 0.0));
+        assert!(should_record_position(true, true, 120.0));
+        assert!(!should_record_position(false, true, 0.0));
+        assert!(!should_record_position(true, false, 0.0));
+        assert!(!should_record_position(true, true, -32000.0));
+    }
+
+    #[test]
+    fn failed_effect_is_retried_without_discarding_the_last_success() {
+        let mut cache = HashMap::new();
+        assert!(update_glass(&mut cache, "note-a", true, || Err("unavailable")).is_err());
+        assert!(!cache.contains_key("note-a"));
+        update_glass(&mut cache, "note-a", true, || Ok::<_, &str>(())).unwrap();
+        assert!(update_glass(&mut cache, "note-a", false, || Err("unavailable")).is_err());
+        assert_eq!(cache.get("note-a"), Some(&true));
+        update_glass(&mut cache, "note-a", false, || Ok::<_, &str>(())).unwrap();
+        assert_eq!(cache.get("note-a"), Some(&false));
+    }
+
+    #[test]
+    fn unchanged_effect_is_skipped_until_the_window_is_recreated() {
+        let mut cache = HashMap::new();
+        let calls = Cell::new(0);
+        let apply = || { calls.set(calls.get() + 1); Ok::<_, ()>(()) };
+        update_glass(&mut cache, "note-a", true, apply).unwrap();
+        update_glass(&mut cache, "note-a", true, apply).unwrap();
+        assert_eq!(calls.get(), 1);
+        cache.remove("note-a");
+        update_glass(&mut cache, "note-a", true, apply).unwrap();
+        assert_eq!(calls.get(), 2);
+        update_glass(&mut cache, "note-b", true, apply).unwrap();
+        assert_eq!(calls.get(), 3);
+    }
+
+    #[test]
+    fn resolves_position_safely_when_monitors_are_zero_sized() {
+        let zero = (0.0, 0.0, 0.0, 0.0);
+        let active = (0.0, 0.0, 2304.0, 1296.0);
+        assert_eq!(resolve_note_position((Some(500.0), Some(200.0)), &[zero], Some(zero), 300.0, 0), (500.0, 200.0));
+        assert_eq!(resolve_note_position((None, None), &[zero], Some(zero), 300.0, 0), (120.0, 120.0));
+        assert_eq!(resolve_note_position((Some(500.0), Some(200.0)), &[active], Some(active), 300.0, 0), (500.0, 200.0));
+        assert_eq!(resolve_note_position((Some(9000.0), Some(200.0)), &[active], Some(active), 300.0, 0), (1948.0, 72.0));
+        assert_eq!(resolve_note_position((None, None), &[zero, active], Some(zero), 300.0, 1), (1920.0, 100.0));
+        let narrow = (100.0, 32.0, 320.0, 600.0);
+        assert_eq!(resolve_note_position((None, None), &[narrow], Some(narrow), 300.0, 2), (100.0, 160.0));
+    }
+
+    #[test]
+    fn clamps_cascaded_notes_only_when_overflowing_work_area() {
+        let area = Some((0.0, 32.0, 2304.0, 1191.0));
+        assert_eq!(clamp_cascade_position(128.0, 158.0, 420.0, 360.0, area), (128.0, 158.0));
+        assert_eq!(clamp_cascade_position(2052.0, 156.0, 280.0, 260.0, area), (2024.0, 156.0));
+        assert_eq!(clamp_cascade_position(528.0, 1028.0, 280.0, 260.0, area), (528.0, 963.0));
+        assert_eq!(clamp_cascade_position(-10.0, 10.0, 280.0, 260.0, area), (0.0, 32.0));
+        assert_eq!(clamp_cascade_position(2052.0, 1028.0, 280.0, 260.0, None), (2052.0, 1028.0));
+        assert_eq!(clamp_cascade_position(2052.0, 1028.0, 280.0, 260.0, Some((0.0, 0.0, 0.0, 0.0))), (2052.0, 1028.0));
+    }
 }

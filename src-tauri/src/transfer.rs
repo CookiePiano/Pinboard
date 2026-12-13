@@ -264,6 +264,34 @@ fn settings_window(window: &WebviewWindow) -> Res<()> {
     Ok(())
 }
 
+#[cfg(any(not(windows), test))]
+fn fallback_export_dir(home: Option<PathBuf>) -> Option<PathBuf> {
+    let home = home.filter(|dir| !dir.as_os_str().is_empty())?;
+    let downloads = home.join("Downloads");
+    if downloads.is_dir() {
+        Some(downloads)
+    } else if home.is_dir() {
+        Some(home)
+    } else {
+        Some(downloads)
+    }
+}
+
+fn resolve_export_dir(app: &AppHandle) -> Res<PathBuf> {
+    #[cfg(windows)]
+    {
+        app.path().download_dir().map_err(err)
+    }
+    #[cfg(not(windows))]
+    {
+        match app.path().download_dir() {
+            Ok(dir) if !dir.as_os_str().is_empty() => Ok(dir),
+            download_err => fallback_export_dir(std::env::var_os("HOME").map(PathBuf::from))
+                .ok_or_else(|| download_err.map_or_else(err, |_| "Could not resolve export directory.".into())),
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn export_archive(app: AppHandle, window: WebviewWindow, preferences: Preferences) -> Res<String> {
     settings_window(&window)?;
@@ -275,9 +303,23 @@ pub async fn export_archive(app: AppHandle, window: WebviewWindow, preferences: 
         let _gate = state.data_gate.write().unwrap();
         let backup = snapshot(&app, preferences);
         backup.validate()?;
-        let downloads = app.path().download_dir().map_err(err)?;
+        let downloads = resolve_export_dir(&app)?;
         write_archive(&downloads, &backup).map(|p| p.to_string_lossy().into_owned())
     }).await.map_err(err)?
+}
+
+fn disable_unavailable_shortcuts(settings: &mut Settings, available: bool, warnings: &mut Vec<String>) {
+    if !available && settings.shortcuts_enabled {
+        settings.shortcuts_enabled = false;
+        warnings.push(tr!(
+            "이 세션에서는 전역 단축키를 사용할 수 없어 단축키를 끈 상태로 복원했습니다.",
+            "Global shortcuts are unavailable in this session, so shortcuts were disabled during restore.";
+            "此会话不支持全局快捷键，恢复时已关闭快捷键。",
+            "このセッションではグローバルショートカットを利用できないため、無効にして復元しました。";
+            "Les raccourcis globaux ne sont pas disponibles dans cette session ; ils ont été désactivés lors de la restauration.",
+            "Los atajos globales no están disponibles en esta sesión, por lo que se desactivaron durante la restauración."
+        ));
+    }
 }
 
 #[tauri::command]
@@ -295,11 +337,15 @@ pub async fn import_archive(app: AppHandle, window: WebviewWindow, path: String,
         let saved = write_archive(&state.data_dir.join("import-backups"), &current)?;
         let mut warnings = Vec::new();
         if backup.settings.sync == SyncKind::Folder {
+            #[cfg(windows)]
             warnings.push(tr!("이 PC의 Google Drive for Desktop 폴더를 다시 연결하세요. 메모는 현재 PC에 복원되었습니다.", "Reconnect the Google Drive for Desktop folder on this PC. Notes were restored locally."; "请重新连接此电脑上的 Google Drive for Desktop 文件夹。便签已恢复到本地。", "この PC の Google Drive for Desktop フォルダーを再接続してください。メモはローカルに復元されました。"; "Reconnectez le dossier Google Drive for Desktop sur ce PC. Les notes ont été restaurées localement.", "Vuelve a conectar la carpeta de Google Drive for Desktop en este PC. Las notas se restauraron localmente."));
+            #[cfg(not(windows))]
+            warnings.push(tr!("이 PC의 동기화 폴더를 다시 연결하세요. 메모는 현재 PC에 복원되었습니다.", "Reconnect the sync folder on this PC. Notes were restored locally."; "请重新连接此电脑上的同步文件夹。便签已恢复到本地。", "この PC の同期フォルダーを再接続してください。メモはローカルに復元されました。"; "Reconnectez le dossier de synchronisation sur ce PC. Les notes ont été restaurées localement.", "Vuelve a conectar la carpeta de sincronización en este PC. Las notas se restauraron localmente."));
         }
         backup.restrict_import(&current);
         backup.local_state.welcomed = true;
         backup.local_state.autostart_initialized = true;
+        disable_unavailable_shortcuts(&mut backup.settings, crate::shortcuts::available(), &mut warnings);
         crate::shortcuts::apply(&app, &backup.settings)?;
         if std::env::var_os("PINBOARD_DATA_DIR").is_none() {
             if let Some(on) = backup.autostart {
@@ -315,12 +361,11 @@ pub async fn import_archive(app: AppHandle, window: WebviewWindow, path: String,
             let mut store = state.store.lock().unwrap();
             let mut local = state.local.lock().unwrap();
             let mut settings = state.settings.lock().unwrap();
-            replace_files(&state.data_dir, &backup).and_then(|()| {
+            replace_files(&state.data_dir, &backup).map(|()| {
                 store.replace_snapshot(backup.notes.clone());
                 *local = backup.local_state.clone();
                 *settings = backup.settings.clone();
                 state.local_dirty.store(false, Ordering::SeqCst);
-                Ok(())
             })
         };
         if let Err(e) = result {
@@ -458,5 +503,32 @@ mod tests {
         write_json(&dir.path().join(JOURNAL), &j).unwrap();
         recover(dir.path()).unwrap();
         assert_eq!(Store::open(dir.path().join("notes")).unwrap().get(&backup.notes[0].id), Some(&backup.notes[0]));
+    }
+
+    #[test]
+    fn fallback_export_dir_prefers_existing_downloads_then_home() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(fallback_export_dir(None), None);
+        assert_eq!(fallback_export_dir(Some(PathBuf::new())), None);
+        assert_eq!(fallback_export_dir(Some(dir.path().to_path_buf())), Some(dir.path().to_path_buf()));
+        let downloads = dir.path().join("Downloads");
+        fs::create_dir(&downloads).unwrap();
+        assert_eq!(fallback_export_dir(Some(dir.path().to_path_buf())), Some(downloads));
+    }
+
+    #[test]
+    fn restore_disables_shortcuts_with_warning_when_session_lacks_support() {
+        let mut settings = Settings { shortcuts_enabled: true, ..Settings::default() };
+        let mut warnings = Vec::new();
+        disable_unavailable_shortcuts(&mut settings, true, &mut warnings);
+        assert!(settings.shortcuts_enabled);
+        assert!(warnings.is_empty());
+
+        disable_unavailable_shortcuts(&mut settings, false, &mut warnings);
+        assert!(!settings.shortcuts_enabled);
+        assert_eq!(warnings.len(), 1);
+
+        disable_unavailable_shortcuts(&mut settings, false, &mut warnings);
+        assert_eq!(warnings.len(), 1);
     }
 }

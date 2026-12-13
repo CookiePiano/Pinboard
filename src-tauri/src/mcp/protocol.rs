@@ -119,14 +119,23 @@ pub fn serve<R: BufRead, W: Write>(mut input: R, mut output: W, mut call: impl F
                     let id = message.get("id").cloned();
                     let method = message.get("method").and_then(Value::as_str);
                     let valid_id = id.as_ref().is_none_or(|v| v.is_string() || v.as_i64().is_some() || v.as_u64().is_some());
-                    if !message.is_object() || message.get("jsonrpc").and_then(Value::as_str) != Some("2.0") || method.is_none() || !valid_id {
-                        Some(error(Value::Null, -32600, "Invalid request"))
-                    } else if let Some(id) = id {
+                    let Some(method) = method.filter(|_| {
+                        message.is_object()
+                            && message.get("jsonrpc").and_then(Value::as_str) == Some("2.0")
+                            && valid_id
+                    }) else {
+                        let reply = error(Value::Null, -32600, "Invalid request");
+                        serde_json::to_writer(&mut output, &reply)?;
+                        output.write_all(b"\n")?;
+                        output.flush()?;
+                        continue;
+                    };
+                    if let Some(id) = id {
                         let params = message.get("params").cloned().unwrap_or_else(|| json!({}));
                         if !params.is_object() {
                             Some(error(id, -32602, "Params must be an object"))
                         } else {
-                            let result = match method.unwrap() {
+                            let result = match method {
                                 "initialize" if !started => {
                                     match params.get("protocolVersion").and_then(Value::as_str) {
                                         Some(version) if params.get("capabilities").is_some_and(Value::is_object)
@@ -165,7 +174,7 @@ pub fn serve<R: BufRead, W: Write>(mut input: R, mut output: W, mut call: impl F
                             })
                         }
                     } else {
-                        if method == Some("notifications/initialized") && started { initialized = true; }
+                        if method == "notifications/initialized" && started { initialized = true; }
                         None
                     }
                 }
@@ -275,7 +284,9 @@ mod tests {
             + "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\",\"params\":{\"name\":\"list_notes\"}}\n";
         let (responses, calls) = run(input);
         assert_eq!(calls, ["list", "read", "update:Some(Top)", "delete", "list"]);
-        for i in 1..=4 { assert_eq!(responses[i]["result"]["isError"], false, "{i}"); }
+        for (i, response) in responses.iter().enumerate().take(5).skip(1) {
+            assert_eq!(response["result"]["isError"], false, "{i}");
+        }
         assert!(responses[1]["result"]["content"][0]["text"].as_str().unwrap().contains("notes"));
         assert_eq!(responses[5]["result"]["isError"], true);
         assert_eq!(responses[6]["result"]["isError"], true);
